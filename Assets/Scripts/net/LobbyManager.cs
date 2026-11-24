@@ -94,6 +94,7 @@ public class LobbyManager : MonoBehaviour {
             lobby.SetData(KeyMode, "0");
             Ctx.NetManager.StartHost();
             Ctx.BotLifecycle?.EndMatch();
+            Ctx.ReachPresence.RequestUpdate();
         }
     }
 
@@ -107,14 +108,19 @@ public class LobbyManager : MonoBehaviour {
 
         lobby.SendChatString($"{Me.Name} entered lobby {lobby.Id}");
 
-        if (isHost)
+        if (isHost) {
+            Ctx.ReachPresence.RequestUpdate();
             return;
+        }
+
         Ctx.NetManager.gameObject.GetComponent<FacepunchTransport>().targetSteamId = lobby.Owner.Id;
         Ctx.NetManager.StartClient();
+        Ctx.ReachPresence.RequestUpdate();
     }
 
     private void OnLobbyMemberJoined(Lobby lobby, Friend member) {
         Debug.Log($"[LobbyManager] {member.Name} joined lobby {lobby.Id}");
+        Ctx.ReachPresence.RequestUpdate();
     }
 
     private void OnLobbyMemberLeave(Lobby lobby, Friend member) {
@@ -122,6 +128,8 @@ public class LobbyManager : MonoBehaviour {
         // lobby.Owner.Id Переходит к другому игроку, но мы просто кикаем всех вместе с хостом
         if (lobbyOwner == member.Id)
             LeaveLobby();
+        else
+            Ctx.ReachPresence.RequestUpdate();
     }
 
     private void OnLobbyChatMessage(Lobby lobby, Friend member, string message) {
@@ -150,6 +158,7 @@ public class LobbyManager : MonoBehaviour {
         } else if (visibility == LobbyVisibility.Private) {
             lobby.SetPrivate();
         }
+
         Debug.Log($"[LobbyManager] Set lobby visibility to {visibility}");
         Ctx.GameProgress.LobbyVisibility.Value = (int)visibility;
     }
@@ -232,6 +241,7 @@ public class LobbyManager : MonoBehaviour {
 
     public void GameStarted() {
         State = PlayerState.InGame;
+        Ctx.ReachPresence.RequestUpdate();
     }
 
     /**
@@ -249,6 +259,7 @@ public class LobbyManager : MonoBehaviour {
         isHost = false;
         State = PlayerState.Disconnected;
         Ctx.NetManager.Shutdown();
+        Ctx.ReachPresence.RequestUpdate();
     }
 
     public void RestartLobby() {
@@ -258,6 +269,7 @@ public class LobbyManager : MonoBehaviour {
             Debug.Log($"[LobbyManager] Restarting lobby {lobby.Id}");
             lobby.SetMemberData(KeyReady, "0");
             State = PlayerState.InLobby;
+            Ctx.ReachPresence.RequestUpdate();
         }
     }
 

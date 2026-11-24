@@ -24,6 +24,7 @@ GameObject:
   - component: {fileID: 4209512637272849082}
   - component: {fileID: 4980433971152159853}
   - component: {fileID: 3219684906744401616}
+  - component: {fileID: 2112049413558943847}
   m_Layer: 0
   m_Name: PlayerManager
   m_TagString: Untagged
@@ -120,6 +121,8 @@ MonoBehaviour:
   debugPlayers: []
   debugBots: []
   networkStatsRefreshInterval: 1
+  runeGlyphCatalog: {fileID: 0}
+  runeBaseSpellTemplate: {fileID: 0}
 --- !u!114 &2948923506679104460
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -432,6 +435,8 @@ MonoBehaviour:
   - {fileID: 11400000, guid: c94c6c0a4fb30f54db6aa4e05f7f88eb, type: 2}
   - {fileID: 11400000, guid: b849841e13e4d9543b866e905071ef1e, type: 2}
   - {fileID: 11400000, guid: fbf323d173c99f947b2dd64633905b22, type: 2}
+  - {fileID: 11400000, guid: 156daec5f9490b846912931050ec376d, type: 2}
+  - {fileID: 11400000, guid: 24d28a24d183f0a4ba2d5e4af87b00b8, type: 2}
 --- !u!114 &8997428989719605423
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -831,3 +836,15 @@ MonoBehaviour:
       line: {fileID: 8300000, guid: 0eeaf255953be03419be616a3399177d, type: 3}
     - words: CUSTOM Charged Shot
       line: {fileID: 8300000, guid: 7c4a84cb0bec3f54ba59a43983b4f075, type: 3}
+--- !u!114 &2112049413558943847
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1639143551227860678}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1f9bdfe9e77247d785ed207115585f0d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SteamReachPresence

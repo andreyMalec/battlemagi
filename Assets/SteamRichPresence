@@ -1,0 +1,52 @@
+"lang"
+{
+	"english"
+	{
+		"tokens"
+		{
+			"#Status"	"{#Status_%gamestatus%}"
+			"#Status_AtMainMenu"	"At the main menu"
+			"#Status_InLobby"	"In the lobby: %lobby_members% people"
+			"#Status_InGame"	"{#Mode_%mode%} {#Map_%map%}: {#Class_%class%}"
+			"#Mode_freeForAll"	"FFA"
+			"#Mode_teamDeathmatch"	"TDM"
+			"#Mode_captureTheFlag"	"CTF"
+			"#Mode_chargedShotOnly"	"IG"
+			"#Mode_Unknown"	"???"
+			"#Map_Lava"	"Lava"
+			"#Map_Arena"	"Arena"
+			"#Map_Platform"	"Platform"
+			"#Map_Ruins"	"Ruins"
+			"#Map_DM"	"DM"
+			"#Map_Unknown"	"???"
+			"#Class_Archmage"	"Archmage"
+			"#Class_Magician"	"Magician"
+			"#Class_Ranger"	"Ranger"
+			"#Class_Pyromancer"	"Pyromancer"
+			"#Class_Keeper"	"Keeper"
+			"#Class_Unknown"	"???"
+		}
+	}
+	"russian"
+	{
+		"tokens"
+		{
+			"#Status_AtMainMenu"	"В главном меню"
+			"#Status_InLobby"	"В лобби: %lobby_members% чел."
+			"#Mode_freeForAll"	"FFA"
+			"#Mode_teamDeathmatch"	"TDM"
+			"#Mode_captureTheFlag"	"CTF"
+			"#Mode_chargedShotOnly"	"IG"
+			"#Map_Lava"	"Лава"
+			"#Map_Arena"	"Арена"
+			"#Map_Platform"	"Платформа"
+			"#Map_Ruins"	"Руины"
+			"#Map_DM"	"DM"
+			"#Class_Archmage"	"Архимаг"
+			"#Class_Magician"	"Волшебник"
+			"#Class_Ranger"	"Рейнджер"
+			"#Class_Pyromancer"	"Пиромант"
+			"#Class_Keeper"	"Хранитель"
+		}
+	}
+}

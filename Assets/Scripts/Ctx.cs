@@ -34,6 +34,7 @@ public static class Ctx {
     public static SpellPrefab SpellPrefab => SpellPrefab.Instance;
     public static StatusEffectDatabase StatusEffects => StatusEffectDatabase.Instance;
     public static TeamManager Teams => TeamManager.Instance;
+    public static SteamReachPresence ReachPresence => SteamReachPresence.Instance;
 
     public static IReadOnlyDictionary<ulong, NetworkObject> SpawnedObjects => NetManager.SpawnManager.SpawnedObjects;
     public static IReadOnlyCollection<NetworkObject> SpawnedObjectsList => NetManager.SpawnManager.SpawnedObjectsList;
