@@ -165,7 +165,8 @@ public class RuneCraftEditor : MonoBehaviour {
         if (!removedAny)
             return false;
 
-        PushSnapshot(before);
+        // Если руну донесли до палитры, отмена сразу вернет ее туда, откуда взяли
+        PushSelectionSnapshot(before);
         _selection.Clear();
         CommitBoard();
         return true;

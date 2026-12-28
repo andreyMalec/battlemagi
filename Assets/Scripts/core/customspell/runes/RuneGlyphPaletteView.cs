@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 public class RuneGlyphPaletteView : MonoBehaviour {
@@ -74,6 +75,11 @@ public class RuneGlyphPaletteView : MonoBehaviour {
         for (var i = 0; i < _items.Count; i++) {
             _items[i].SetSelected(_items[i].Glyph.glyphId == _selectedGlyphId);
         }
+    }
+
+    /** Курсор над палитрой: сюда возвращают руны с поля */
+    public bool Contains(PointerEventData eventData) {
+        return RectTransformUtility.RectangleContainsScreenPoint((RectTransform)transform, eventData.position, eventData.pressEventCamera);
     }
 
     public void Click(RuneGlyphDefinition glyph) {

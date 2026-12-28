@@ -100,6 +100,10 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
         _activeGlyph = null;
         _paletteDragActive = false;
         paletteView.SetSelectedGlyph(string.Empty);
+        // Выключенные клетки уже не сообщат, что руну отпустили
+        editor.EndSelectionDragMove();
+        _dragActive = false;
+        _state.removingSelected = false;
     }
 
     public void OnLanguageChanged(Language language) {
@@ -388,7 +392,7 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
 
     private void UpdateDragIcon() {
         // Над полем руну показывает силуэт
-        var visible = _paletteDragActive && _ghost == null;
+        var visible = _paletteDragActive && _ghost == null || _state.removingSelected;
         dragIcon.gameObject.SetActive(visible);
         if (visible)
             boardView.MoveToScreenPoint((RectTransform)dragIcon.transform, Input.mousePosition);
@@ -494,7 +498,11 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
     }
 
     private void HandleBoardDrag(HexCoord cell, PointerEventData eventData) {
-        if (!_dragActive || cell.Equals(_dragCurrentCell) || !boardView.TryGetCell(eventData.position, out _))
+        if (!_dragActive)
+            return;
+
+        SetRemoving(editor.Selection.Count > 0 && paletteView.Contains(eventData));
+        if (cell.Equals(_dragCurrentCell) || !boardView.TryGetCell(eventData.position, out _))
             return;
 
         var stepDelta = new HexCoord(cell.q - _dragCurrentCell.q, cell.r - _dragCurrentCell.r);
@@ -511,9 +519,28 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
         if (!_dragActive)
             return;
 
+        SetRemoving(false);
+        var removed = paletteView.Contains(eventData) && editor.DeleteSelection();
         editor.EndSelectionDragMove();
         _dragActive = false;
         RefreshBoard();
+        if (removed)
+            SetStatus(R.Rune("status.removed"));
+    }
+
+    private void SetRemoving(bool removing) {
+        if (_state.removingSelected == removing)
+            return;
+
+        _state.removingSelected = removing;
+        if (removing && _state.occupied.TryGetValue(_heldCell, out var placementId)) {
+            var glyph = GetPlacedGlyph(placementId);
+            if (glyph != null)
+                dragIcon.Bind(glyph);
+        }
+
+        boardView.Render(_state, _ghost);
+        SetStatus(removing ? R.Rune("status.dropToRemove") : string.Empty);
     }
 
     private void RefreshBoard(string blockingPlacementId = null) {

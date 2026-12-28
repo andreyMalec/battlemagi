@@ -9,6 +9,8 @@ public class RuneBoardRenderState {
     public IReadOnlyDictionary<string, RuneGlyphDefinition> glyphById;
     public Dictionary<HexCoord, string> occupied = new Dictionary<HexCoord, string>();
     public HashSet<string> selected = new HashSet<string>();
+    /** Выделенные руны держат над палитрой, отпустят - и они исчезнут */
+    public bool removingSelected;
     /** Руны, выход которых ведет в соседнюю */
     public HashSet<string> joined = new HashSet<string>();
     /** Руны, которые не попадут в заклинание */
@@ -116,6 +118,12 @@ public class RuneCraftBoardView : MonoBehaviour {
 
         if (selected)
             border = theme.selected;
+
+        if (selected && state.removingSelected) {
+            fill = Color.Lerp(theme.emptyCell, fill, theme.unlinkedOpacity);
+            border = theme.error;
+            opacity = theme.unlinkedOpacity;
+        }
 
         var cells = RuneGlyphRenderUtils.GetCells(glyph, placed.anchor, placed.rotation);
         for (var i = 0; i < cells.Count; i++) {
