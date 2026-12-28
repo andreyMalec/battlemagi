@@ -94,7 +94,11 @@ public class PlayerManager : NetworkBehaviour, IParticipantRegistry {
     private int _lastReportedPingMs = -1;
     private float _lastReportedPacketLossPercent = -1f;
     private const int EmptySpellSlot = -1;
+    public const int MaxRuneSpells = 3;
     private readonly Dictionary<ulong, List<RuneSpellDraft>> _approvedRuneDraftsBySteamId = new();
+
+    /** Почему сервер не принял заклинания этого игрока. Очищается перед новой отправкой */
+    public string RuneSpellsError { get; set; } = string.Empty;
 
     public IReadOnlyList<MatchParticipantData> Participants {
         get {
@@ -699,100 +703,141 @@ public class PlayerManager : NetworkBehaviour, IParticipantRegistry {
         int selectedCount,
         RpcParams rpcParams = default
     ) {
-        var clientId = rpcParams.Receive.SenderClientId;
-        for (int i = 0; i < players.Count; i++) {
-            var player = players[i];
-            if (player.ClientId != clientId)
-                continue;
+        if (!TryFindPlayerIndex(rpcParams.Receive.SenderClientId, out var index))
+            return;
 
-            player.SpellLoadoutState = (int)SpellLoadoutApprovalState.Pending;
-            players[i] = player;
-
-            var payloads = new[] {
-                draft0Json.ToString(),
-                draft1Json.ToString(),
-                draft2Json.ToString(),
-            };
-
-            var steamId = player.SteamId;
-
-            if (!TryValidateRuneSpellLoadout(steamId, payloads, selectedCount, out var approvedDrafts, out var approvedSpells, out var state)) {
-                player = players[i];
-                player.SpellLoadoutState = (int)state;
-                players[i] = player;
-                return;
-            }
-
-            ApplyApprovedRuneSpells(steamId, approvedSpells);
-            _approvedRuneDraftsBySteamId[steamId] = approvedDrafts;
-            BroadcastApprovedRuneSpells(steamId, approvedDrafts);
-
-            player = players[i];
-            player.SpellLoadoutState = (int)SpellLoadoutApprovalState.Approved;
-            players[i] = player;
+        SetSpellLoadoutState(index, SpellLoadoutApprovalState.Pending);
+        var payloads = new[] { draft0Json, draft1Json, draft2Json };
+        if (!TryParseRuneDrafts(payloads, selectedCount, out var drafts, out var error) ||
+            !TryCompileRuneSpells(drafts, out var spells, out error)) {
+            SetSpellLoadoutState(index, SpellLoadoutApprovalState.Rejected);
+            NotifyRuneSpellsRejected(players[index].ClientId, error);
             return;
         }
+
+        ApproveRuneSpells(index, drafts, spells);
     }
 
-    private bool TryValidateRuneSpellLoadout(
-        ulong steamId,
-        IReadOnlyList<string> payloads,
-        int selectedCount,
-        out List<RuneSpellDraft> approvedDrafts,
-        out List<SpellDefinition> approvedSpells,
-        out SpellLoadoutApprovalState state
-    ) {
-        approvedDrafts = new List<RuneSpellDraft>();
-        approvedSpells = new List<SpellDefinition>();
-        state = SpellLoadoutApprovalState.Rejected;
-        if (selectedCount < 1 || selectedCount > 3)
-            return false;
-        if (runeGlyphCatalog == null || runeBaseSpellTemplate == null)
-            return false;
+    /** Добавляет заклинание к набору. Одноименное заменяется, а если набор полон, уходит самое старое */
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void AddRuneSpellToLoadoutServerRpc(FixedString4096Bytes draftJson, RpcParams rpcParams = default) {
+        if (!TryFindPlayerIndex(rpcParams.Receive.SenderClientId, out var index))
+            return;
 
-        var boardService = new RuneBoardService(runeGlyphCatalog.items);
-        var assembler = new RuneSpellAssembler(runeGlyphCatalog.items);
-        approvedDrafts = new List<RuneSpellDraft>(selectedCount);
-        approvedSpells = new List<SpellDefinition>(selectedCount);
-
-        for (var i = 0; i < selectedCount; i++) {
-            if (i >= payloads.Count)
-                return false;
-
-            var json = payloads[i];
-            if (string.IsNullOrWhiteSpace(json))
-                return false;
-
-            RuneSpellDraft draft;
-            try {
-                draft = SpellJsonSerializer.FromJson<RuneSpellDraft>(json);
-                draft.board.radius = runeGlyphCatalog.boardRadius;
-            } catch (Exception) {
-                return false;
-            }
-
-            if (draft == null || draft.board == null)
-                return false;
-
-            boardService.RebuildAutoLinks(draft.board);
-            if (!assembler.TryAssemble(draft.board, runeBaseSpellTemplate, out var spell, out var error)) {
-                Debug.Log($"Spell assembly failed for draft {i}: {error}");
-                return false;
-            }
-
-            var displayName = string.IsNullOrWhiteSpace(draft.name)
-                ? (string.IsNullOrWhiteSpace(spell.spellName) ? $"RuneSpell{i + 1}" : spell.spellName)
-                : draft.name.Trim();
-
-            spell.spellName = displayName;
-            spell.words = draft.words.Split(",").Map(s => s.Trim()).Where(s => !string.IsNullOrEmpty(s)).ToArray();
-            approvedSpells.Add(spell);
-
-            approvedDrafts.Add(draft);
+        if (!TryParseRuneDrafts(new[] { draftJson }, 1, out var added, out var error)) {
+            NotifyRuneSpellsRejected(players[index].ClientId, error);
+            return;
         }
 
-        state = SpellLoadoutApprovalState.Approved;
+        var drafts = _approvedRuneDraftsBySteamId.TryGetValue(players[index].SteamId, out var approved)
+            ? new List<RuneSpellDraft>(approved)
+            : new List<RuneSpellDraft>();
+        var sameName = drafts.FindIndex(it => it.name?.Trim() == added[0].name?.Trim());
+        if (sameName >= 0) {
+            drafts[sameName] = added[0];
+        } else {
+            if (drafts.Count >= MaxRuneSpells)
+                drafts.RemoveAt(0);
+            drafts.Add(added[0]);
+        }
+
+        if (!TryCompileRuneSpells(drafts, out var spells, out error)) {
+            // Прежний набор остается в силе
+            NotifyRuneSpellsRejected(players[index].ClientId, error);
+            return;
+        }
+
+        ApproveRuneSpells(index, drafts, spells);
+    }
+
+    /** Проверка перед отправкой, тем же кодом, что и на сервере */
+    public bool CheckRuneSpell(RuneSpellDraft draft, out string error) {
+        return TryCompileRuneSpells(new List<RuneSpellDraft> { draft }, out _, out error);
+    }
+
+    private bool TryFindPlayerIndex(ulong clientId, out int index) {
+        for (index = 0; index < players.Count; index++) {
+            if (players[index].ClientId == clientId)
+                return true;
+        }
+
+        return false;
+    }
+
+    private void SetSpellLoadoutState(int index, SpellLoadoutApprovalState state) {
+        var player = players[index];
+        player.SpellLoadoutState = (int)state;
+        players[index] = player;
+    }
+
+    private void ApproveRuneSpells(int index, List<RuneSpellDraft> drafts, List<SpellDefinition> spells) {
+        var steamId = players[index].SteamId;
+        ApplyApprovedRuneSpells(steamId, spells);
+        _approvedRuneDraftsBySteamId[steamId] = drafts;
+        BroadcastApprovedRuneSpells(steamId, drafts);
+        SetSpellLoadoutState(index, SpellLoadoutApprovalState.Approved);
+    }
+
+    private void NotifyRuneSpellsRejected(ulong clientId, string error) {
+        Debug.Log($"[PlayerManager] Заклинания из рун отклонены для clientId={clientId}: {error}");
+        RuneSpellsRejectedClientRpc(error, new ClientRpcParams {
+            Send = new ClientRpcSendParams { TargetClientIds = new[] { clientId } }
+        });
+    }
+
+    [ClientRpc]
+    private void RuneSpellsRejectedClientRpc(string error, ClientRpcParams rpcParams = default) {
+        _ = rpcParams;
+        RuneSpellsError = error;
+    }
+
+    private static bool TryParseRuneDrafts(
+        IReadOnlyList<FixedString4096Bytes> payloads,
+        int selectedCount,
+        out List<RuneSpellDraft> drafts,
+        out string error
+    ) {
+        drafts = new List<RuneSpellDraft>();
+        error = string.Empty;
+        if (selectedCount < 1 || selectedCount > MaxRuneSpells || selectedCount > payloads.Count) {
+            error = $"Select from 1 to {MaxRuneSpells} spells.";
+            return false;
+        }
+
+        for (var i = 0; i < selectedCount; i++) {
+            if (!RuneSpellCompiler.TryFromPayload(payloads[i], out var draft)) {
+                error = $"Spell {i + 1} can't be read.";
+                return false;
+            }
+
+            drafts.Add(draft);
+        }
+
         return true;
+    }
+
+    /** При отказе error называет каждое заклинание, которое не собралось, и причину */
+    private bool TryCompileRuneSpells(
+        IReadOnlyList<RuneSpellDraft> drafts, out List<SpellDefinition> spells, out string error
+    ) {
+        spells = new List<SpellDefinition>(drafts.Count);
+        error = string.Empty;
+        if (runeGlyphCatalog == null || runeBaseSpellTemplate == null) {
+            error = "Rune catalog is not assigned.";
+            return false;
+        }
+
+        var compiler = new RuneSpellCompiler(runeGlyphCatalog, runeBaseSpellTemplate);
+        var errors = new List<string>();
+        foreach (var draft in drafts) {
+            if (compiler.TryCompile(draft, out var spell, out var spellError))
+                spells.Add(spell);
+            else
+                errors.Add($"{draft.name}: {spellError}");
+        }
+
+        error = string.Join("\n", errors);
+        return errors.Count == 0;
     }
 
     public List<SpellDefinition> GetApprovedRuntimeSpellsForClient(ulong clientId) {
@@ -810,42 +855,30 @@ public class PlayerManager : NetworkBehaviour, IParticipantRegistry {
         }
     }
 
-    private void BroadcastApprovedRuneSpells(ulong steamId, List<RuneSpellDraft> drafts) {
-        var payload0 = new FixedString4096Bytes(string.Empty);
-        var payload1 = new FixedString4096Bytes(string.Empty);
-        var payload2 = new FixedString4096Bytes(string.Empty);
-
-        for (var i = 0; i < drafts.Count && i < 3; i++) {
-            var json = SpellJsonSerializer.ToJson(drafts[i], false);
-            var payload = new FixedString4096Bytes(json);
-            if (i == 0) payload0 = payload;
-            if (i == 1) payload1 = payload;
-            if (i == 2) payload2 = payload;
+    private static FixedString4096Bytes[] ToPayloads(List<RuneSpellDraft> drafts) {
+        var payloads = new FixedString4096Bytes[MaxRuneSpells];
+        for (var i = 0; i < drafts.Count; i++) {
+            // Черновик уже приходил таким же сообщением, поэтому помещается
+            RuneSpellCompiler.TryToPayload(drafts[i], out payloads[i], out _);
         }
 
-        SyncApprovedRuneSpellsClientRpc(steamId, payload0, payload1, payload2, Mathf.Min(drafts.Count, 3));
+        return payloads;
+    }
+
+    private void BroadcastApprovedRuneSpells(ulong steamId, List<RuneSpellDraft> drafts) {
+        var payloads = ToPayloads(drafts);
+        SyncApprovedRuneSpellsClientRpc(steamId, payloads[0], payloads[1], payloads[2], drafts.Count);
     }
 
     private void SyncApprovedRuneSpellsToClient(ulong targetClientId, ulong steamId) {
         if (!_approvedRuneDraftsBySteamId.TryGetValue(steamId, out var drafts) || drafts == null || drafts.Count == 0)
             return;
 
-        var payload0 = new FixedString4096Bytes(string.Empty);
-        var payload1 = new FixedString4096Bytes(string.Empty);
-        var payload2 = new FixedString4096Bytes(string.Empty);
-
-        for (var i = 0; i < drafts.Count && i < 3; i++) {
-            var json = SpellJsonSerializer.ToJson(drafts[i], false);
-            var payload = new FixedString4096Bytes(json);
-            if (i == 0) payload0 = payload;
-            if (i == 1) payload1 = payload;
-            if (i == 2) payload2 = payload;
-        }
-
+        var payloads = ToPayloads(drafts);
         var sendParams = new ClientRpcParams {
             Send = new ClientRpcSendParams { TargetClientIds = new[] { targetClientId } }
         };
-        SyncApprovedRuneSpellsClientRpc(steamId, payload0, payload1, payload2, Mathf.Min(drafts.Count, 3), sendParams);
+        SyncApprovedRuneSpellsClientRpc(steamId, payloads[0], payloads[1], payloads[2], drafts.Count, sendParams);
     }
 
     [ClientRpc]
@@ -858,51 +891,13 @@ public class PlayerManager : NetworkBehaviour, IParticipantRegistry {
         ClientRpcParams rpcParams = default
     ) {
         _ = rpcParams;
-        if (selectedCount < 1 || selectedCount > 3)
+        var payloads = new[] { draft0Json, draft1Json, draft2Json };
+        if (!TryParseRuneDrafts(payloads, selectedCount, out var drafts, out var error) ||
+            !TryCompileRuneSpells(drafts, out var spells, out error)) {
+            Debug.LogError($"[PlayerManager] Не удалось собрать заклинания игрока {steamId}: {error}");
             return;
-        if (runeGlyphCatalog == null || runeBaseSpellTemplate == null)
-            return;
-
-        var payloads = new[] {
-            draft0Json.ToString(),
-            draft1Json.ToString(),
-            draft2Json.ToString(),
-        };
-
-        var boardService = new RuneBoardService(runeGlyphCatalog.items);
-        var assembler = new RuneSpellAssembler(runeGlyphCatalog.items);
-        var approvedSpells = new List<SpellDefinition>(selectedCount);
-
-        for (var i = 0; i < selectedCount; i++) {
-            if (i >= payloads.Length)
-                return;
-
-            var json = payloads[i];
-            if (string.IsNullOrWhiteSpace(json))
-                return;
-
-            RuneSpellDraft draft;
-            try {
-                draft = SpellJsonSerializer.FromJson<RuneSpellDraft>(json);
-                draft.board.radius = runeGlyphCatalog.boardRadius;
-            } catch (Exception) {
-                return;
-            }
-
-            if (draft == null || draft.board == null)
-                return;
-
-            boardService.RebuildAutoLinks(draft.board);
-            if (!assembler.TryAssemble(draft.board, runeBaseSpellTemplate, out var spell, out _))
-                return;
-
-            spell.spellName = string.IsNullOrWhiteSpace(draft.name)
-                ? (string.IsNullOrWhiteSpace(spell.spellName) ? $"RuneSpell{i + 1}" : spell.spellName)
-                : draft.name.Trim();
-            spell.words = draft.words.Split(",").Map(s => s.Trim()).Where(s => !string.IsNullOrEmpty(s)).ToArray();
-            approvedSpells.Add(spell);
         }
 
-        ApplyApprovedRuneSpells(steamId, approvedSpells);
+        ApplyApprovedRuneSpells(steamId, spells);
     }
 }

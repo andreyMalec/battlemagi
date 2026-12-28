@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using TMPro;
-using Unity.Collections;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -15,11 +14,16 @@ public class RuneCraftUiController : MonoBehaviour {
     [SerializeField] private TMP_Text statusText;
     [SerializeField] private TMP_Text selectedText;
     [SerializeField] private TMP_Text costText;
+    [SerializeField] private TMP_Text validationText;
+    [SerializeField] private Color validColor = new Color(0.5f, 0.94f, 0.75f, 1f);
+    [SerializeField] private Color warningColor = new Color(1f, 0.72f, 0.3f, 1f);
+    [SerializeField] private Color errorColor = new Color(1f, 0.42f, 0.38f, 1f);
     [SerializeField] private TMP_InputField spellNameInput;
     [SerializeField] private TMP_InputField spellWordsInput;
     [SerializeField] private Button saveGlyph;
     [SerializeField] private Button craftSpell;
     [SerializeField] private Button saveSpell;
+    [SerializeField] private Button saveSpellAs;
     [SerializeField] private Button openListSaves;
     [SerializeField] private Button closeListSaves;
     [SerializeField] private Button refreshSaves;
@@ -29,6 +33,9 @@ public class RuneCraftUiController : MonoBehaviour {
 
     public bool InputFocused => paletteView.SearchFocused || spellNameInput.isFocused || spellWordsInput.isFocused;
 
+    private const string DefaultSpellName = "NewSpell";
+    private const string OpenedSaveKey = "DraftSaveFile";
+
     private readonly Dictionary<string, RuneGlyphDefinition> _glyphById = new Dictionary<string, RuneGlyphDefinition>();
     private readonly Dictionary<HexCoord, string> _occupiedCells = new Dictionary<HexCoord, string>();
     private readonly Dictionary<HexCoord, int> _outputByCell = new Dictionary<HexCoord, int>();
@@ -37,8 +44,6 @@ public class RuneCraftUiController : MonoBehaviour {
     private bool _dragActive;
     private bool _suppressNextClick;
     private HexCoord _dragCurrentCell;
-    private bool _hasHeldCell;
-    private string _heldPlacementId = string.Empty;
     private HexCoord _heldCell;
     private readonly List<ClipboardGlyph> _clipboard = new List<ClipboardGlyph>();
     private bool _clipboardHasData;
@@ -46,6 +51,11 @@ public class RuneCraftUiController : MonoBehaviour {
     private bool _hasLastPointerCell;
     private readonly RuneSpellLocalStorage _localStorage = new RuneSpellLocalStorage();
     private string _openedSaveFileName = string.Empty;
+    // Имя, замену которого игрок подтвердит повторным нажатием. Живет, пока вопрос виден в статусе
+    private string _replaceConfirmName = string.Empty;
+    private int _validatedBoardVersion = -1;
+    private string _buildError = string.Empty;
+    private string _failedPlacementId = string.Empty;
 
     private struct ClipboardGlyph {
         public string glyphId;
@@ -60,6 +70,7 @@ public class RuneCraftUiController : MonoBehaviour {
         saveGlyph.gameObject.SetActive(glyphShapeEditor.canEditShape);
         saveGlyph.onClick.AddListener(SaveGlyphShape);
         saveSpell.onClick.AddListener(SaveCurrentSpellDraft);
+        saveSpellAs.onClick.AddListener(SaveSpellDraftAs);
         makeNewSave.onClick.AddListener(MakeNewSave);
         refreshSaves.onClick.AddListener(RefreshSavedSpells);
         openListSaves.onClick.AddListener(() => { savesListView.gameObject.SetActive(true); });
@@ -71,26 +82,14 @@ public class RuneCraftUiController : MonoBehaviour {
         if (Ctx.Lobby.State == LobbyManager.PlayerState.InGame) {
             craftSpell.gameObject.SetActive(true);
             saveSpell.gameObject.SetActive(false);
+            saveSpellAs.gameObject.SetActive(false);
         } else {
             craftSpell.gameObject.SetActive(false);
             saveSpell.gameObject.SetActive(true);
+            saveSpellAs.gameObject.SetActive(true);
         }
 
-        craftSpell.onClick.AddListener(() => {
-            if (editor.TryBuildSpell(out var spell, out var error)) {
-                craftedSpell = spell;
-                var desiredName = string.IsNullOrWhiteSpace(spell.spellName) ? editor.Draft.name : spell.spellName;
-                if (SaveSpellToLocal(desiredName, out var savedName, out var saveError)) {
-                    SetStatus($"Crafted and saved: {savedName}");
-                } else {
-                    SetStatus("Crafted spell, save failed: " + saveError);
-                }
-
-                OnSpellCrafted(spell);
-            } else {
-                SetStatus("Failed to craft spell: " + error);
-            }
-        });
+        craftSpell.onClick.AddListener(CraftSpell);
 
         boardView?.BuildGrid(editor.Draft.board.radius);
         if (boardView != null) {
@@ -100,23 +99,63 @@ public class RuneCraftUiController : MonoBehaviour {
             boardView.CellDragEnded += HandleBoardDragEnd;
         }
 
+        RestoreOpenedSave();
         RefreshBoard();
         SyncSpellNameInput();
         RefreshSavedSpells();
         SetStatus("Ready");
     }
 
-    private void OnSpellCrafted(SpellDefinition spell) {
-        var payload1 = new FixedString4096Bytes(string.Empty);
-        var payload2 = new FixedString4096Bytes(string.Empty);
-        var json = SpellJsonSerializer.ToJson(editor.Draft, false);
-        var payload = new FixedString4096Bytes(json);
+    private void CraftSpell() {
+        if (editor.Draft.SplitWords().Length == 0) {
+            SetStatus("Enter power words first");
+            return;
+        }
 
-        Ctx.Players.RequestRuneSpellLoadoutServerRpc(payload, payload1, payload2, 1);
+        if (!editor.TryBuildSpell(out var spell, out _, out _)) {
+            // Причина уже написана рядом с ценой
+            SetStatus("This spell doesn't work yet");
+            return;
+        }
+
+        craftedSpell = spell;
+        // В бою не до вопросов: если имя занято, оставляем оба сохранения и берем свободное имя
+        var spellName = GetDesiredSpellName();
+        var sourceFileName = _openedSaveFileName;
+        if (_localStorage.IsNameTaken(spellName, sourceFileName)) {
+            spellName = _localStorage.GetFreeName(spellName);
+            sourceFileName = string.Empty;
+        }
+
+        var saved = SaveSpellToLocal(spellName, sourceFileName, false, out var saveError);
+        var error = AddToLoadout();
+        if (!string.IsNullOrEmpty(error)) {
+            SetStatus("Not accepted: " + error);
+            return;
+        }
+
+        var loadout = string.Join(", ", Ctx.Players.GetApprovedRuntimeSpellsForClient(Ctx.LocalClientId)
+            .Map(it => it.spellName));
+        SetStatus(saved ? "In battle: " + loadout : $"In battle: {loadout}. Save failed: {saveError}");
+    }
+
+    /** Возвращает причину отказа или пустую строку */
+    private string AddToLoadout() {
+        if (!RuneSpellCompiler.TryToPayload(editor.Draft, out var payload, out var error))
+            return error;
+
+        // Редактор в матче открывается только у хоста, поэтому ответ приходит сразу
+        Ctx.Players.RuneSpellsError = string.Empty;
+        Ctx.Players.AddRuneSpellToLoadoutServerRpc(payload);
+        if (!string.IsNullOrEmpty(Ctx.Players.RuneSpellsError))
+            return Ctx.Players.RuneSpellsError;
+
         var casters = FindObjectsByType<LexiconOfPower>();
         foreach (var caster in casters) {
             caster.ReInitialize();
         }
+
+        return string.Empty;
     }
 
     private void OnDisable() {
@@ -137,11 +176,14 @@ public class RuneCraftUiController : MonoBehaviour {
             RotateSelectionCounterClockwise();
         }
 
-        if (Input.GetKey(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.C)) {
+        var control = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+        var shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+
+        if (control && Input.GetKeyDown(KeyCode.C)) {
             CopySelection();
         }
 
-        if (Input.GetKey(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.V)) {
+        if (control && Input.GetKeyDown(KeyCode.V)) {
             PasteClipboard();
         }
 
@@ -149,23 +191,32 @@ public class RuneCraftUiController : MonoBehaviour {
             DeleteSelection();
         }
 
-        if (Input.GetKey(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.Z)) {
-            Undo();
+        if (control && Input.GetKeyDown(KeyCode.Z)) {
+            if (shift)
+                Redo();
+            else
+                Undo();
         }
 
-        if (Input.GetKey(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.Y)) {
+        if (control && Input.GetKeyDown(KeyCode.Y)) {
             Redo();
         }
 
-        if (Input.GetKey(KeyCode.LeftControl) && Input.GetKey(KeyCode.LeftShift) && Input.GetKeyDown(KeyCode.Z)) {
-            Redo();
-        }
-
-        if (Input.GetKey(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.A)) {
+        if (control && Input.GetKeyDown(KeyCode.A)) {
             editor.SetSelection(editor.Draft.board.glyphs.Select(g => g.placementId).ToArray());
             RefreshBoard();
             SetStatus("Selected all");
         }
+    }
+
+    private void LateUpdate() {
+        // Во время перетаскивания поле меняется на каждой клетке, проверяем, когда руну отпустят
+        if (_dragActive || _validatedBoardVersion == editor.BoardVersion)
+            return;
+
+        _validatedBoardVersion = editor.BoardVersion;
+        editor.TryBuildSpell(out _, out _buildError, out _failedPlacementId);
+        RefreshBoard();
     }
 
     /**
@@ -203,25 +254,33 @@ public class RuneCraftUiController : MonoBehaviour {
     }
 
     public void RotateSelectionClockwise() {
-        if (editor.Selection.Count == 0)
-            return;
-
-        var pivot = GetRotationPivot();
-        if (editor.TryRotateSelection(-1, pivot)) {
-            RefreshBoard();
-            SetStatus("Rotated");
-        }
+        RotateSelection(-1);
     }
 
     public void RotateSelectionCounterClockwise() {
+        RotateSelection(1);
+    }
+
+    private void RotateSelection(int steps) {
         if (editor.Selection.Count == 0)
             return;
 
-        var pivot = GetRotationPivot();
-        if (editor.TryRotateSelection(1, pivot)) {
+        RebuildOccupiedLookup();
+        RotateSelection(steps, GetRotationPivot());
+    }
+
+    private void RotateSelection(int steps, HexCoord pivot) {
+        if (editor.TryRotateSelection(steps, pivot, out var blockingPlacementId)) {
             RefreshBoard();
             SetStatus("Rotated");
+            return;
         }
+
+        // Мешающая руна подсвечена до следующего действия
+        RefreshBoard(blockingPlacementId);
+        SetStatus(string.IsNullOrEmpty(blockingPlacementId)
+            ? "Cannot rotate: the board edge is in the way"
+            : $"Cannot rotate: {GetPlacedGlyphName(blockingPlacementId)} is in the way");
     }
 
     public void MoveSelectionSide(int side) {
@@ -238,6 +297,8 @@ public class RuneCraftUiController : MonoBehaviour {
     public void SaveGlyphShape() {
         glyphShapeEditor?.ApplyToGlyph();
         BuildGlyphCache();
+        // Форма руны могла измениться, а с ней и связи
+        _validatedBoardVersion = -1;
         RefreshBoard();
         SetStatus("Glyph saved");
     }
@@ -260,16 +321,14 @@ public class RuneCraftUiController : MonoBehaviour {
     }
 
     private void UpdateSelectedGlyphName(string placementId) {
-        selectedText.text = "";
-        var placed = editor.Draft.board.glyphs;
-        for (var i = 0; i < placed.Count; i++) {
-            var glyph = placed[i];
-            if (glyph.placementId != placementId)
-                continue;
-            if (!_glyphById.TryGetValue(glyph.glyphId, out var definition))
-                continue;
-            selectedText.text = definition.displayName;
-        }
+        selectedText.text = GetPlacedGlyphName(placementId);
+    }
+
+    private string GetPlacedGlyphName(string placementId) {
+        var glyph = editor.Draft.board.glyphs.Find(it => it.placementId == placementId);
+        return glyph != null && _glyphById.TryGetValue(glyph.glyphId, out var definition)
+            ? definition.displayName
+            : string.Empty;
     }
 
     private void HandleBoardCellClick(HexCoord cell, PointerEventData eventData) {
@@ -279,54 +338,48 @@ public class RuneCraftUiController : MonoBehaviour {
         var hasPlacement = _occupiedCells.TryGetValue(cell, out var placementId);
 
         if (eventData.button == PointerEventData.InputButton.Right) {
-            if (_dragActive && _hasHeldCell && editor.Selection.Count == 1) {
-                var dragPivot = GetRotationPivot();
-                if (editor.TryRotateSelection(1, dragPivot)) {
-                    RefreshBoard();
-                    SetStatus("Rotated");
-                }
-
+            if (_dragActive) {
+                RotateSelection(1, _heldCell);
                 return;
             }
 
             if (!hasPlacement)
                 return;
 
-            _heldPlacementId = placementId;
-            _heldCell = cell;
-            _hasHeldCell = true;
-
-            var pivot = GetRotationPivot();
-            if (editor.TryRotateSelection(1, pivot)) {
+            if (!editor.Selection.Contains(placementId)) {
+                editor.SetSelection(new[] { placementId });
+                UpdateSelectedGlyphName(placementId);
                 RefreshBoard();
-                SetStatus("Rotated");
             }
 
+            _heldCell = cell;
+            RotateSelection(1, cell);
             return;
         }
 
         if (!hasPlacement) {
             if (!string.IsNullOrWhiteSpace(_activePaletteGlyphId)) {
                 if (editor.TryAddGlyph(_activePaletteGlyphId, cell)) {
+                    _heldCell = cell;
                     RefreshBoard();
                     SetStatus("Placed");
                     UnselectPaletteGlyph();
                 } else {
-                    SetStatus("Cannot place");
                     editor.SetSelection(System.Array.Empty<string>());
+                    RefreshBoard();
+                    SetStatus("Cannot place");
                 }
 
                 return;
             }
 
-            _hasHeldCell = false;
-            _heldPlacementId = string.Empty;
             editor.SetSelection(System.Array.Empty<string>());
             UpdateSelectedGlyphName(null);
             RefreshBoard();
             return;
         }
 
+        _heldCell = cell;
         if (Input.GetKey(KeyCode.LeftShift)) {
             editor.SetSelection(editor.Selection.Contains(placementId)
                 ? editor.Selection.Where(id => id != placementId).ToArray()
@@ -355,9 +408,7 @@ public class RuneCraftUiController : MonoBehaviour {
             RefreshBoard();
         }
 
-        _heldPlacementId = placementId;
         _heldCell = cell;
-        _hasHeldCell = true;
         _dragActive = true;
         _dragCurrentCell = cell;
         editor.BeginSelectionDragMove();
@@ -392,20 +443,20 @@ public class RuneCraftUiController : MonoBehaviour {
 
         editor.EndSelectionDragMove();
         _dragActive = false;
-        _hasHeldCell = false;
-        _heldPlacementId = string.Empty;
         RefreshBoard();
     }
 
-    private void RefreshBoard() {
+    private void RefreshBoard(string blockingPlacementId = null) {
         RebuildOccupiedLookup();
         var selected = new HashSet<string>();
         for (var i = 0; i < editor.Selection.Count; i++) {
             selected.Add(editor.Selection[i]);
         }
 
-        boardView?.Render(_occupiedCells, selected, _outputByCell, editor.Draft.board.glyphs, _glyphById);
+        boardView?.Render(_occupiedCells, selected, _outputByCell, editor.Draft.board.glyphs, _glyphById,
+            string.IsNullOrEmpty(blockingPlacementId) ? _failedPlacementId : blockingPlacementId);
         RefreshCostText();
+        RefreshValidationText();
     }
 
     private void RefreshCostText() {
@@ -418,6 +469,23 @@ public class RuneCraftUiController : MonoBehaviour {
         }
 
         costText.text = "-";
+    }
+
+    private void RefreshValidationText() {
+        if (editor.Draft.board.glyphs.Count == 0) {
+            SetValidation("Place a core rune to start", warningColor);
+        } else if (!string.IsNullOrEmpty(_buildError)) {
+            SetValidation(_buildError, errorColor);
+        } else if (editor.Draft.SplitWords().Length == 0) {
+            SetValidation("Add power words to cast this spell", warningColor);
+        } else {
+            SetValidation("Spell is ready", validColor);
+        }
+    }
+
+    private void SetValidation(string text, Color color) {
+        validationText.text = text;
+        validationText.color = color;
     }
 
     private void RebuildOccupiedLookup() {
@@ -448,14 +516,28 @@ public class RuneCraftUiController : MonoBehaviour {
         _glyphById.Clear();
         for (var i = 0; i < editor.GlyphCatalog.Count; i++) {
             var glyph = editor.GlyphCatalog[i];
-            if (string.IsNullOrWhiteSpace(glyph.glyphId))
+            if (glyph == null || string.IsNullOrWhiteSpace(glyph.glyphId))
                 continue;
             _glyphById[glyph.glyphId] = glyph;
         }
     }
 
+    /**
+     * Клетка выделенной руны: под курсором, затем та, по которой щелкнули, затем опорная.
+     * При повороте она остается на месте, поэтому шесть поворотов возвращают руну обратно
+     */
     private HexCoord GetRotationPivot() {
-        return _heldCell;
+        if (_dragActive)
+            return _heldCell;
+        if (TryGetCursorCell(out var cursorCell) && IsSelectedCell(cursorCell))
+            return cursorCell;
+        if (IsSelectedCell(_heldCell))
+            return _heldCell;
+        return GetAnchorByPlacement(editor.Selection[0]);
+    }
+
+    private bool IsSelectedCell(HexCoord cell) {
+        return _occupiedCells.TryGetValue(cell, out var placementId) && editor.Selection.Contains(placementId);
     }
 
     private HexCoord GetAnchorByPlacement(string placementId) {
@@ -647,9 +729,26 @@ public class RuneCraftUiController : MonoBehaviour {
     }
 
     public void SaveCurrentSpellDraft() {
-        var desiredName = GetDesiredSpellName();
-        if (SaveSpellToLocal(desiredName, out var savedName, out var error)) {
-            SetStatus("Saved: " + savedName);
+        var spellName = GetDesiredSpellName();
+        var replaceExisting = spellName == _replaceConfirmName;
+        if (!replaceExisting && _localStorage.IsNameTaken(spellName, _openedSaveFileName)) {
+            SetStatus($"{spellName} already exists. Press Save again to replace it");
+            _replaceConfirmName = spellName;
+            return;
+        }
+
+        if (SaveSpellToLocal(spellName, _openedSaveFileName, replaceExisting, out var error)) {
+            SetStatus("Saved: " + _openedSaveFileName);
+        } else {
+            SetStatus("Save failed: " + error);
+        }
+    }
+
+    /** Всегда новое сохранение: открытое остается каким было */
+    public void SaveSpellDraftAs() {
+        var spellName = _localStorage.GetFreeName(GetDesiredSpellName());
+        if (SaveSpellToLocal(spellName, string.Empty, false, out var error)) {
+            SetStatus("Saved as: " + _openedSaveFileName);
         } else {
             SetStatus("Save failed: " + error);
         }
@@ -667,7 +766,7 @@ public class RuneCraftUiController : MonoBehaviour {
         }
 
         editor.LoadDraft(loadedDraft);
-        _openedSaveFileName = fileName;
+        SetOpenedSave(fileName);
         SyncSpellNameInput();
         RefreshBoard();
         savesListView.gameObject.SetActive(false);
@@ -676,22 +775,17 @@ public class RuneCraftUiController : MonoBehaviour {
 
     public void MakeNewSave() {
         editor.LoadDraft(null);
-        _openedSaveFileName = string.Empty;
+        editor.Draft.name = _localStorage.GetFreeName(DefaultSpellName);
+        SetOpenedSave(string.Empty);
         SyncSpellNameInput();
         RefreshBoard();
         SetStatus("Opened: New save");
     }
 
-    private bool SaveSpellToLocal(string desiredName, out string savedName, out string error) {
-        var sanitizedName = desiredName;
-        if (string.IsNullOrWhiteSpace(sanitizedName))
-            sanitizedName = editor.Draft.name;
-        if (string.IsNullOrWhiteSpace(sanitizedName))
-            sanitizedName = "NewSpell";
-
-        editor.Draft.name = sanitizedName;
-        if (_localStorage.Save(sanitizedName, editor.Draft, _openedSaveFileName, out savedName, out error)) {
-            _openedSaveFileName = savedName;
+    private bool SaveSpellToLocal(string spellName, string sourceFileName, bool replaceExisting, out string error) {
+        editor.Draft.name = spellName;
+        if (_localStorage.Save(spellName, editor.Draft, sourceFileName, replaceExisting, out var savedName, out error)) {
+            SetOpenedSave(savedName);
             editor.Draft.name = savedName;
             SyncSpellNameInput();
             RefreshSavedSpells();
@@ -706,23 +800,41 @@ public class RuneCraftUiController : MonoBehaviour {
             return spellNameInput.text.Trim();
         if (!string.IsNullOrWhiteSpace(editor.Draft.name))
             return editor.Draft.name.Trim();
-        return "NewSpell";
+        return DefaultSpellName;
+    }
+
+    private void SetOpenedSave(string fileName) {
+        _openedSaveFileName = fileName;
+        PlayerPrefs.SetString(OpenedSaveKey, fileName);
+    }
+
+    /** Черновик переживает перезапуск, поэтому помним и сохранение, из которого он открыт */
+    private void RestoreOpenedSave() {
+        var fileName = PlayerPrefs.GetString(OpenedSaveKey, string.Empty);
+        // Черновик пишется раз в несколько секунд и мог отстать от открытого сохранения
+        if (!string.IsNullOrEmpty(fileName) && fileName == editor.Draft.name)
+            _openedSaveFileName = fileName;
+        else if (string.IsNullOrWhiteSpace(editor.Draft.name))
+            editor.Draft.name = _localStorage.GetFreeName(DefaultSpellName);
     }
 
     private void HandleSpellNameEdited(string value) {
-        if (string.IsNullOrWhiteSpace(value))
+        if (string.IsNullOrWhiteSpace(value)) {
+            // Без имени нельзя, возвращаем прежнее
+            SyncSpellNameInput();
             return;
+        }
+
         editor.Draft.name = value.Trim();
     }
 
     private void HandleSpellWordsEdited(string value) {
-        if (string.IsNullOrWhiteSpace(value))
-            return;
         editor.Draft.words = value.Trim();
+        RefreshValidationText();
     }
 
     private void SyncSpellNameInput() {
-        var value = string.IsNullOrWhiteSpace(editor.Draft.name) ? "NewSpell" : editor.Draft.name;
+        var value = string.IsNullOrWhiteSpace(editor.Draft.name) ? DefaultSpellName : editor.Draft.name;
         editor.Draft.name = value;
         if (spellNameInput != null)
             spellNameInput.text = value;
@@ -730,6 +842,7 @@ public class RuneCraftUiController : MonoBehaviour {
     }
 
     private void SetStatus(string text) {
+        _replaceConfirmName = string.Empty;
         statusText.text = text;
     }
 

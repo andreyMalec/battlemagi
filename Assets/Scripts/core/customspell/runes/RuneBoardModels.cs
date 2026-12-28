@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 [Serializable]
@@ -131,5 +132,9 @@ public class RuneSpellDraft {
     public int version = 1;
     public RuneBoardData board = new RuneBoardData();
     public string updatedAtUtc;
+
+    public string[] SplitWords() {
+        return (words ?? string.Empty).Split(",").Map(s => s.Trim()).Where(s => !string.IsNullOrEmpty(s)).ToArray();
+    }
 }
 

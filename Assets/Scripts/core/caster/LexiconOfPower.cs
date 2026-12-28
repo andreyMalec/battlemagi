@@ -32,14 +32,12 @@ public class LexiconOfPower : NetworkBehaviour {
         }
     }
 
+    /** Вызывать, когда изменился набор заклинаний: новые слова должен узнать и распознаватель */
     public void ReInitialize() {
-        var archetype = Ctx.GetArchetype(_player.ArchetypeId);
-        var spells = GameModeRules.FilterSpellsForMode(archetype.spells);
-        var runtimeSpells = Ctx.Players != null ? Ctx.Players.GetApprovedRuntimeSpellsForClient(Ctx.LocalClientId) : null;
-        if (runtimeSpells != null && runtimeSpells.Count > 0)
-            spells.AddRange(runtimeSpells);
-        _mouth.RestrictWords(_recognizer.SpellWords());
-        _caster.UpdateAvailableSpells(spells);
+        if (!IsOwner)
+            return;
+
+        Initialize(Ctx.SpeechToText.Language);
     }
 
     private void Initialize(Language language) {

@@ -111,7 +111,7 @@ public class InGameMenu : MonoBehaviour {
     private bool alt = false;
 
     private void Update() {
-        if (Input.GetKeyDown(KeyCode.Escape)) {
+        if (Input.GetKeyDown(KeyCode.Escape) && !RuneCraftHandlesBack()) {
             ToggleMenu();
         }
 
@@ -144,6 +144,11 @@ public class InGameMenu : MonoBehaviour {
         stateSettingsGraphic.gameObject.SetActive(_state == State.SettingsGraphic);
         stateSettingsGeneral.gameObject.SetActive(_state == State.SettingsGeneral);
         stateRuneCraft.gameObject.SetActive(_state == State.RuneCraft);
+    }
+
+    private bool RuneCraftHandlesBack() {
+        return _state == State.RuneCraft &&
+               stateRuneCraft.GetComponentInChildren<RuneCraftUiController>().OnBackClicked();
     }
 
     private void ToggleMenu() {

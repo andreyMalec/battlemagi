@@ -9,7 +9,7 @@ public class RuneSpellAssembler {
     public RuneSpellAssembler(IEnumerable<RuneGlyphDefinition> glyphCatalog) {
         _glyphCatalog = new Dictionary<string, RuneGlyphDefinition>();
         foreach (var glyph in glyphCatalog) {
-            if (string.IsNullOrWhiteSpace(glyph.glyphId))
+            if (glyph == null || string.IsNullOrWhiteSpace(glyph.glyphId))
                 continue;
             _glyphCatalog[glyph.glyphId] = glyph;
         }
@@ -21,8 +21,20 @@ public class RuneSpellAssembler {
         out SpellDefinition spell,
         out string error
     ) {
+        return TryAssemble(board, baseTemplate, out spell, out error, out _);
+    }
+
+    /** failedPlacementId - руна, из-за которой заклинание не собралось. Пусто, если дело не в одной руне */
+    public bool TryAssemble(
+        RuneBoardData board,
+        SpellDefinition baseTemplate,
+        out SpellDefinition spell,
+        out string error,
+        out string failedPlacementId
+    ) {
         spell = null;
         error = string.Empty;
+        failedPlacementId = string.Empty;
 
         if (board == null) {
             error = "Rune board is null.";
@@ -51,7 +63,7 @@ public class RuneSpellAssembler {
         var coreId = SelectCore(glyphByPlacementId, triggerId, outgoing);
         coreId = FollowToSpellReceiver(coreId, glyphByPlacementId, outgoing);
         if (string.IsNullOrWhiteSpace(coreId)) {
-            error = "Core glyph was not found.";
+            error = "Core rune is missing.";
             return false;
         }
 
@@ -66,16 +78,17 @@ public class RuneSpellAssembler {
             incoming,
             activeBranches,
             out spell,
-            out error
+            out error,
+            out failedPlacementId
         );
-        if (assembled) {
-            if (TryCalculateMainChainCost(board, out var result, out _)) {
-                spell.manaCost = result.totalCost;
-                return true;
-            }
-        }
+        if (!assembled)
+            return false;
 
-        return false;
+        if (!TryCalculateMainChainCost(board, out var result, out error))
+            return false;
+
+        spell.manaCost = result.totalCost;
+        return true;
     }
 
     public bool TryCalculateMainChainCost(RuneBoardData board, out RuneSpellCostResult result, out string error) {
@@ -104,7 +117,7 @@ public class RuneSpellAssembler {
         var coreId = SelectCore(glyphByPlacementId, triggerId, outgoing);
         coreId = FollowToSpellReceiver(coreId, glyphByPlacementId, outgoing);
         if (string.IsNullOrWhiteSpace(coreId)) {
-            error = "Core glyph was not found.";
+            error = "Core rune is missing.";
             return false;
         }
 
@@ -187,7 +200,7 @@ public class RuneSpellAssembler {
         foreach (var pair in placedById) {
             var glyphId = pair.Value.glyphId;
             if (!_glyphCatalog.TryGetValue(glyphId, out var glyph)) {
-                error = $"Glyph is missing in catalog: {glyphId}";
+                error = $"Rune {glyphId} is no longer available.";
                 return null;
             }
 
@@ -336,10 +349,12 @@ public class RuneSpellAssembler {
         IReadOnlyDictionary<string, RuneGlyphDefinition> glyphByPlacementId,
         IReadOnlyDictionary<string, List<RuneLink>> incoming,
         out string inputCoreId,
-        out string error
+        out string error,
+        out string failedPlacementId
     ) {
         inputCoreId = string.Empty;
         error = string.Empty;
+        failedPlacementId = string.Empty;
         var core = glyphByPlacementId[coreId];
 
         if (!core.RequiresSpellInput) {
@@ -348,6 +363,7 @@ public class RuneSpellAssembler {
                 if (!glyph.RequiresSpellInput)
                     continue;
                 error = $"{glyph.glyphId} can be linked to {core.glyphId} only through a trigger.";
+                failedPlacementId = executionOrder[i];
                 return false;
             }
 
@@ -362,6 +378,7 @@ public class RuneSpellAssembler {
                     continue;
                 if (!string.IsNullOrEmpty(inputCoreId)) {
                     error = $"{core.glyphId} accepts only one input spell.";
+                    failedPlacementId = sourceId;
                     return false;
                 }
 
@@ -371,6 +388,7 @@ public class RuneSpellAssembler {
 
         if (string.IsNullOrEmpty(inputCoreId)) {
             error = $"{core.glyphId} requires a spell linked to its input.";
+            failedPlacementId = coreId;
             return false;
         }
 
@@ -412,16 +430,19 @@ public class RuneSpellAssembler {
         IReadOnlyDictionary<string, List<RuneLink>> incoming,
         HashSet<string> activeBranches,
         out SpellDefinition spell,
-        out string error
+        out string error,
+        out string failedPlacementId
     ) {
         spell = null;
         error = string.Empty;
+        failedPlacementId = string.Empty;
 
         var branchKey = string.IsNullOrWhiteSpace(sourceTriggerId)
             ? $"root:{coreId}"
             : $"{sourceTriggerId}->{coreId}";
         if (!activeBranches.Add(branchKey)) {
-            error = $"Recursive trigger loop detected at branch {branchKey}.";
+            error = DescribeRepeatedBranch(sourceTriggerId, glyphByPlacementId);
+            failedPlacementId = string.IsNullOrWhiteSpace(sourceTriggerId) ? coreId : sourceTriggerId;
             return false;
         }
 
@@ -432,7 +453,8 @@ public class RuneSpellAssembler {
                 return false;
             }
 
-            if (!TrySelectInputCore(coreId, executionOrder, glyphByPlacementId, incoming, out var inputCoreId, out error))
+            if (!TrySelectInputCore(coreId, executionOrder, glyphByPlacementId, incoming, out var inputCoreId, out error,
+                    out failedPlacementId))
                 return false;
 
             SpellDefinition inputSpell = null;
@@ -446,7 +468,8 @@ public class RuneSpellAssembler {
                     incoming,
                     activeBranches,
                     out inputSpell,
-                    out error
+                    out error,
+                    out failedPlacementId
                 )) {
                 return false;
             }
@@ -477,15 +500,9 @@ public class RuneSpellAssembler {
                 if (glyph.glyphType == RuneGlyphType.Core)
                     context.coreGlyph = glyph;
 
-                if (!ValidateGlyphTags(context, glyph)) {
-                    error = $"Glyph tag requirements failed: {glyph.glyphId}";
-                    error += "\n" + string.Join("\n", context.errors);
-                    return false;
-                }
-
-                if (!glyph.Apply(context)) {
-                    error = $"Glyph apply failed: {glyph.glyphId}";
-                    error += "\n" + string.Join("\n", context.errors);
+                if (!ValidateGlyphTags(context, glyph) || !glyph.Apply(context)) {
+                    error = DescribeFailure(context, glyph);
+                    failedPlacementId = placementId;
                     return false;
                 }
 
@@ -501,6 +518,7 @@ public class RuneSpellAssembler {
 
             if (context.errors.Count > 0) {
                 error = context.errors[0];
+                failedPlacementId = coreId;
                 return false;
             }
 
@@ -509,7 +527,7 @@ public class RuneSpellAssembler {
                 var childTriggerId = childTriggers[i];
                 var childCoreId = SelectCoreIncoming(glyphByPlacementId, childTriggerId, incoming);
                 if (string.IsNullOrWhiteSpace(childCoreId)) {
-                    error = $"Trigger has no core target: {childTriggerId}";
+                    error = $"{glyphByPlacementId[childTriggerId].glyphId} requires a spell linked to its input.";
                     return false;
                 }
 
@@ -523,7 +541,8 @@ public class RuneSpellAssembler {
                         incoming,
                         activeBranches,
                         out var nestedSpell,
-                        out error
+                        out error,
+                        out failedPlacementId
                     )) {
                     return false;
                 }
@@ -534,15 +553,9 @@ public class RuneSpellAssembler {
                 context.triggerGlyph = triggerGlyph;
                 context.nestedSpell = nestedSpell;
 
-                if (!ValidateGlyphTags(context, triggerGlyph)) {
-                    error = $"Trigger tag requirements failed: {triggerGlyph.glyphId}";
-                    error += "\n" + string.Join("\n", context.errors);
-                    return false;
-                }
-
-                if (!triggerGlyph.Apply(context)) {
-                    error = $"Trigger apply failed: {triggerGlyph.glyphId}";
-                    error += "\n" + string.Join("\n", context.errors);
+                if (!ValidateGlyphTags(context, triggerGlyph) || !triggerGlyph.Apply(context)) {
+                    error = DescribeFailure(context, triggerGlyph);
+                    failedPlacementId = childTriggerId;
                     return false;
                 }
 
@@ -553,6 +566,7 @@ public class RuneSpellAssembler {
 
             if (context.IsSelf() && spell.effects.Count == 0) {
                 error = $"{coreGlyph.glyphId} requires an element.";
+                failedPlacementId = coreId;
                 return false;
             }
 
@@ -560,12 +574,14 @@ public class RuneSpellAssembler {
                 spell.effects.Exists(it => !it.effect.BlocksIncomingStatuses)) {
                 // Иммунитет снял бы остальные баффы или не пустил бы их, смотря что наложилось раньше
                 error = "Status immunity can't be combined with other elements.";
+                failedPlacementId = coreId;
                 return false;
             }
 
             spell.Validate();
             if (!HasValidCorePayload(spell)) {
                 error = "Compiled spell has invalid core payload.";
+                failedPlacementId = coreId;
                 return false;
             }
             spell.tags = context.activeTags.ToArray();
@@ -593,7 +609,7 @@ public class RuneSpellAssembler {
             ? $"root:{coreId}"
             : $"{sourceTriggerId}->{coreId}";
         if (!activeBranches.Add(branchKey)) {
-            error = $"Recursive trigger loop detected at branch {branchKey}.";
+            error = DescribeRepeatedBranch(sourceTriggerId, glyphByPlacementId);
             return false;
         }
 
@@ -604,7 +620,7 @@ public class RuneSpellAssembler {
                 return false;
             }
 
-            if (!TrySelectInputCore(coreId, executionOrder, glyphByPlacementId, incoming, out var inputCoreId, out error))
+            if (!TrySelectInputCore(coreId, executionOrder, glyphByPlacementId, incoming, out var inputCoreId, out error, out _))
                 return false;
 
             for (var i = 0; i < executionOrder.Count; i++) {
@@ -635,7 +651,7 @@ public class RuneSpellAssembler {
 
                 var childCoreId = SelectCoreIncoming(glyphByPlacementId, childTriggerId, incoming);
                 if (string.IsNullOrWhiteSpace(childCoreId)) {
-                    error = $"Trigger has no core target: {childTriggerId}";
+                    error = $"{glyphByPlacementId[childTriggerId].glyphId} requires a spell linked to its input.";
                     return false;
                 }
 
@@ -822,7 +838,7 @@ public class RuneSpellAssembler {
             var required = glyph.requiredTags[i];
             if (context.HasTag(required))
                 continue;
-            context.AddError($"Glyph {glyph.glyphId} requires tag '{required}'.");
+            context.AddError($"{glyph.glyphId} works only with {required.name} spells.");
             hasError = true;
         }
 
@@ -830,11 +846,27 @@ public class RuneSpellAssembler {
             var forbidden = glyph.forbiddenTags[i];
             if (!context.HasTag(forbidden))
                 continue;
-            context.AddError($"Glyph {glyph.glyphId} is forbidden with tag '{forbidden}'.");
+            context.AddError($"{glyph.glyphId} can't be used with {forbidden.name}.");
             hasError = true;
         }
 
         return !hasError;
+    }
+
+    private static string DescribeFailure(RuneGlyphContext context, RuneGlyphDefinition glyph) {
+        return context.errors.Count > 0
+            ? string.Join("\n", context.errors)
+            : $"{glyph.glyphId} can't be used in this spell.";
+    }
+
+    /** Связи не образуют кольца, поэтому в ту же ветку приводит только триггер без своего заклинания */
+    private static string DescribeRepeatedBranch(
+        string sourceTriggerId, IReadOnlyDictionary<string, RuneGlyphDefinition> glyphByPlacementId
+    ) {
+        return !string.IsNullOrWhiteSpace(sourceTriggerId) &&
+               glyphByPlacementId.TryGetValue(sourceTriggerId, out var trigger)
+            ? $"{trigger.glyphId} requires a spell linked to its input."
+            : "Runes are linked in a loop.";
     }
 
     private static void AddGlyphTags(RuneGlyphContext context, RuneGlyphDefinition glyph) {
