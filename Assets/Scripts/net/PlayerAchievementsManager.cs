@@ -68,7 +68,7 @@ public class PlayerAchievementsManager : NetworkBehaviour {
     }
 
     private void UnlockServer(ulong clientId, string achievementId) {
-        if (!IsServer) return;
+        if (!IsServer || GameProgress.IsTestMap) return;
         var state = GetAchievementState(clientId);
         if (!state.unlocked.Add(achievementId)) return;
 

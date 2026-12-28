@@ -7,6 +7,9 @@ public class GameMap : ScriptableObject {
     public bool activeCTF = true;
     public string sceneName;
 
+    [Tooltip("Тестовая карта: матч не заканчивается по счету, достижения и аналитика отключены")]
+    public bool isTest;
+
 #if UNITY_EDITOR
     [SerializeField] SceneAsset sceneAsset;
     private void OnValidate() {

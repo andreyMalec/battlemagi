@@ -135,7 +135,7 @@ public class InGameMenu : MonoBehaviour {
                 alt = !alt;
             }
 
-            ShowCursor(alt);
+            ShowCursor(alt || TestScenarioPanel.IsOpen);
         }
 
         stateMain.gameObject.SetActive(_state == State.Main);

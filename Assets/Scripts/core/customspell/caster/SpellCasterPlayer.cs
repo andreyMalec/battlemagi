@@ -399,11 +399,55 @@ public class SpellCasterPlayer : SpellCaster {
         return spell.echoCount;
     }
 
+    /**
+     * Каст по команде тестового сценария: тот же путь, что и у ручного каста, но без ввода игрока.
+     * Заряжаемое заклинание отпускается на полном заряде
+     */
+    public bool CastScripted(SpellDefinition spell) {
+        if (!isHuman) {
+            var result = TryCastEchoBot(spell) ? BotCastResult.EchoUsed : TryCastBot(spell, null);
+            return result is not (BotCastResult.AlreadyCasting or BotCastResult.NoResource);
+        }
+
+        if (!enabled || !CanCast || Channeling || Charging) return false;
+
+        SelectSpell(spell);
+        if (TryCastEcho(spell)) return true;
+        if (!CanStartCast(spell)) {
+            CancelCast();
+            return false;
+        }
+
+        if (spell.charging) {
+            StartCharging(spell);
+            StartCoroutine(ReleaseWhenCharged(spell));
+        } else if (animateCast) {
+            _animator.AnimateCast(spell);
+        } else {
+            Cast(spell);
+        }
+
+        return true;
+    }
+
+    private IEnumerator ReleaseWhenCharged(SpellDefinition spell) {
+        while (Charging && !_chargingFullReached)
+            yield return null;
+        ReleaseCharged(spell);
+    }
+
     public void CancelCast() {
         if (Charging) {
             return;
         }
 
+        ForceCancelCast();
+    }
+
+    /**
+     * Прерывает каст, в том числе зарядку
+     */
+    public void ForceCancelCast() {
         ResetEcho();
 
         if (animateCast || animateHand) {

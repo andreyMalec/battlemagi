@@ -93,7 +93,7 @@ public class MenuStateLobby : MonoBehaviour {
 
     private List<TMP_Dropdown.OptionData> BuildMapOptions(int modeIndex) {
         var isCtf = modeIndex == (int)TeamManager.TeamMode.CaptureTheFlag;
-        return Ctx.GameMaps.gameMaps
+        return Ctx.GameMaps.SelectableMaps
             .Map(it => {
                 var text = R.String($"map.{it.mapName}");
                 var option = new TMP_Dropdown.OptionData(text);
@@ -110,7 +110,9 @@ public class MenuStateLobby : MonoBehaviour {
     }
 
     private void UpdateMap() {
-        dropdownMap.captionText.text = dropdownMap.options[Ctx.GameProgress.SelectedMap.Value].text;
+        // У хоста может быть выбрана карта, которой нет в списке клиента
+        var map = Ctx.GameMaps.gameMaps[Ctx.GameProgress.SelectedMap.Value];
+        dropdownMap.captionText.text = R.String($"map.{map.mapName}");
     }
 
     private void UpdateTeamMode() {

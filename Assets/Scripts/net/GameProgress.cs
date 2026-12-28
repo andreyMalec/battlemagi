@@ -25,6 +25,15 @@ public class GameProgress : NetworkBehaviour {
     public NetworkVariable<int> SelectedMap = new();
     public NetworkVariable<int> LobbyVisibility = new();
 
+    public static bool IsTestMap {
+        get {
+            if (Instance == null || Ctx.GameMaps == null) return false;
+            var maps = Ctx.GameMaps.gameMaps;
+            var index = Instance.SelectedMap.Value;
+            return index >= 0 && index < maps.Length && maps[index].isTest;
+        }
+    }
+
     private void Awake() {
         if (Instance == null) Instance = this;
         DontDestroyOnLoad(gameObject);
@@ -95,7 +104,7 @@ public class GameProgress : NetworkBehaviour {
     }
 
     private void HandleCTFScoreChanged(int red, int blue) {
-        if (!IsServer) return;
+        if (!IsServer || IsTestMap) return;
         if (Ctx.Teams.CurrentMode.Value != TeamManager.TeamMode.CaptureTheFlag) return;
 
         int endChoice = Ctx.Teams.EndChoice.Value;
@@ -118,7 +127,7 @@ public class GameProgress : NetworkBehaviour {
 
     private void HandlePlayersListChanged(NetworkList<MatchParticipantData> participantsList) {
         _ = participantsList;
-        if (!IsServer) return;
+        if (!IsServer || IsTestMap) return;
         if (ended) return;
         if (Ctx.Teams.CurrentMode.Value == TeamManager.TeamMode.CaptureTheFlag) {
             // in CTF we rely on team scores, not individual kills

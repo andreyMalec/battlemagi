@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e6747e47507b947dc792f912fe411934, type: 3}
+  m_Name: 16 Immunity
+  m_EditorClassIdentifier: Assembly-CSharp::TestScenario
+  title: "\u0418\u043c\u043c\u0443\u043d\u0438\u0442\u0435\u0442\u044b"
+  description: "\u0418\u043c\u043c\u0443\u043d\u0438\u0442\u0435\u0442 \u043a \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044e \u043d\u0435 \u043f\u0443\u0441\u043a\u0430\u0435\u0442 \u0437\u0430\u043c\u043e\u0440\u043e\u0437\u043a\u0443, \u043f\u043e\u043b\u043d\u044b\u0439 \u0438\u043c\u043c\u0443\u043d\u0438\u0442\u0435\u0442 - \u043b\u044e\u0431\u044b\u0435 \u044d\u0444\u0444\u0435\u043a\u0442\u044b."
+  distance: 8
+  steps:
+  - delay: 1
+    action: 5
+    target: 1
+    value: 0
+    effect: {fileID: 11400000, guid: 25bacb76eb26fa937381d055f6a978b8, type: 2}
+    spell: {fileID: 0}
+    note: "B \u0441 \u0438\u043c\u043c\u0443\u043d\u0438\u0442\u0435\u0442\u043e\u043c \u043a \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044e"
+  - delay: 0.5
+    action: 4
+    target: 1
+    value: 0
+    effect: {fileID: 11400000, guid: e20a9b17afbef88429964ca9a5a46548, type: 2}
+    spell: {fileID: 0}
+    note: "\u0417\u0430\u043c\u043e\u0440\u043e\u0437\u043a\u0430 \u043d\u0435 \u0441\u0440\u0430\u0431\u043e\u0442\u0430\u043b\u0430"
+  - delay: 1
+    action: 4
+    target: 1
+    value: 0
+    effect: {fileID: 11400000, guid: 47668b9941110e849a8f2025df78ab9b, type: 2}
+    spell: {fileID: 0}
+    note: "\u0413\u043e\u0440\u0435\u043d\u0438\u0435 \u0441\u0440\u0430\u0431\u043e\u0442\u0430\u043b\u043e"
+  - delay: 3.5
+    action: 9
+    target: 1
+    value: 0
+    effect: {fileID: 0}
+    spell: {fileID: 0}
+    note: 
+  - delay: 0.1
+    action: 5
+    target: 1
+    value: 0
+    effect: {fileID: 11400000, guid: a81e43bebe1ee0d3415ed4222d0adf97, type: 2}
+    spell: {fileID: 0}
+    note: "B \u0441 \u043f\u043e\u043b\u043d\u044b\u043c \u0438\u043c\u043c\u0443\u043d\u0438\u0442\u0435\u0442\u043e\u043c"
+  - delay: 0.5
+    action: 4
+    target: 1
+    value: 0
+    effect: {fileID: 11400000, guid: 47668b9941110e849a8f2025df78ab9b, type: 2}
+    spell: {fileID: 0}
+    note: "\u0413\u043e\u0440\u0435\u043d\u0438\u0435 \u043d\u0435 \u0441\u0440\u0430\u0431\u043e\u0442\u0430\u043b\u043e"
