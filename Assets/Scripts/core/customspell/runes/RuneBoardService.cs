@@ -215,6 +215,15 @@ public class RuneBoardService {
         }
     }
 
+    /** Поместится ли новая руна */
+    public bool CanPlaceGlyph(RuneBoardData board, string glyphId, HexCoord anchor, int rotation) {
+        return CanPlace(board, new RunePlacedGlyph {
+            glyphId = glyphId,
+            anchor = anchor,
+            rotation = NormalizeRotation(rotation),
+        });
+    }
+
     private bool CanPlace(RuneBoardData board, RunePlacedGlyph candidate, string ignoredPlacementId = null) {
         return CanPlace(board, candidate, ignoredPlacementId, out _);
     }

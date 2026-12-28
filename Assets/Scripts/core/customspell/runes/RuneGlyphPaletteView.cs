@@ -2,63 +2,69 @@ using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 public class RuneGlyphPaletteView : MonoBehaviour {
-    private enum PaletteSortMode {
-        Alphabetical = 0,
-        GlyphTypeGrouped = 1,
-    }
-
     [Serializable]
-    private class TagChipBinding {
-        public SpellTag tag;
-        public Toggle toggle;
+    private class Filter {
+        [Tooltip("Показывать все типы")] public bool all;
+        public RuneGlyphType type;
+        public Button button;
+        public Image fill;
+        public TMP_Text label;
     }
 
+    [SerializeField] private RuneUiTheme theme;
     [SerializeField] private RectTransform itemsRoot;
+    [SerializeField] private RuneGlyphPaletteGroup groupPrefab;
     [SerializeField] private RuneGlyphPaletteButton itemPrefab;
-    [SerializeField] private RectTransform groupHeaderPrefab;
     [SerializeField] private TMP_InputField searchInput;
-    [SerializeField] private List<TagChipBinding> tagChips = new List<TagChipBinding>();
-    [SerializeField] private Color normalColor = new Color(0.14f, 0.14f, 0.14f, 0.8f);
-    [SerializeField] private Color selectedColor = new Color(0.2f, 0.58f, 0.95f, 0.95f);
+    [SerializeField] private TMP_Text emptyText;
+    [SerializeField] private ScrollRect scroll;
+    [SerializeField] private List<Filter> filters = new List<Filter>();
+
+    private static readonly RuneGlyphType[] GroupOrder = {
+        RuneGlyphType.Core,
+        RuneGlyphType.Trigger,
+        RuneGlyphType.Element,
+        RuneGlyphType.Property,
+        RuneGlyphType.Movement,
+    };
 
     private readonly List<RuneGlyphPaletteButton> _items = new List<RuneGlyphPaletteButton>();
     private readonly List<RuneGlyphDefinition> _allGlyphs = new List<RuneGlyphDefinition>();
-    private readonly List<RuneGlyphDefinition> _visibleGlyphs = new List<RuneGlyphDefinition>();
-    private readonly HashSet<SpellTag> _activeTags = new();
     private string _selectedGlyphId = string.Empty;
-    private string _searchText = string.Empty;
-    private PaletteSortMode _sortMode = PaletteSortMode.GlyphTypeGrouped;
+    private Filter _filter;
 
     public event Action<RuneGlyphDefinition> GlyphClicked;
+    public event Action<RuneGlyphDefinition> GlyphDragStarted;
+    public event Action<RuneGlyphDefinition> GlyphDragEnded;
 
-    public bool SearchFocused => searchInput != null && searchInput.isFocused;
+    /** Руна под курсором или null */
+    public RuneGlyphDefinition Hovered { get; private set; }
+
+    public bool SearchFocused => searchInput.isFocused;
 
     private void Awake() {
-        if (searchInput != null) {
-            searchInput.onValueChanged.AddListener(HandleSearchChanged);
-            _searchText = searchInput.text ?? string.Empty;
+        searchInput.onValueChanged.AddListener(_ => RebuildVisibleItems());
+        for (var i = 0; i < filters.Count; i++) {
+            var filter = filters[i];
+            filter.button.onClick.AddListener(() => SelectFilter(filter));
         }
 
-        for (var i = 0; i < tagChips.Count; i++) {
-            var chip = tagChips[i];
-            if (chip == null || chip.toggle == null)
-                continue;
+        SelectFilter(filters[0]);
+    }
 
-            var chipTag = chip.tag;
-            if (chip.toggle.isOn)
-                _activeTags.Add(chipTag);
-
-            chip.toggle.onValueChanged.AddListener(value => HandleTagChipChanged(chipTag, value));
-        }
+    private void OnDisable() {
+        Hovered = null;
     }
 
     public void Bind(IReadOnlyList<RuneGlyphDefinition> glyphs) {
         _allGlyphs.Clear();
         for (var i = 0; i < glyphs.Count; i++) {
-            _allGlyphs.Add(glyphs[i]);
+            if (glyphs[i] != null)
+                _allGlyphs.Add(glyphs[i]);
         }
 
         RebuildVisibleItems();
@@ -66,143 +72,95 @@ public class RuneGlyphPaletteView : MonoBehaviour {
 
     public void SetSelectedGlyph(string glyphId) {
         _selectedGlyphId = glyphId ?? string.Empty;
-        ApplySelection();
+        for (var i = 0; i < _items.Count; i++) {
+            _items[i].SetSelected(_items[i].Glyph.glyphId == _selectedGlyphId);
+        }
     }
 
-    private void HandleSearchChanged(string value) {
-        _searchText = value ?? string.Empty;
-        RebuildVisibleItems();
+    /** Курсор над палитрой: сюда возвращают руны с поля */
+    public bool Contains(PointerEventData eventData) {
+        return RectTransformUtility.RectangleContainsScreenPoint((RectTransform)transform, eventData.position, eventData.pressEventCamera);
     }
 
-    private void HandleSortChanged(int value) {
-        _sortMode = value == 1 ? PaletteSortMode.GlyphTypeGrouped : PaletteSortMode.Alphabetical;
-        RebuildVisibleItems();
+    public void Click(RuneGlyphDefinition glyph) {
+        GlyphClicked?.Invoke(glyph);
     }
 
-    private void HandleTagChipChanged(SpellTag chipTag, bool isEnabled) {
-        if (isEnabled) {
-            _activeTags.Add(chipTag);
-        } else {
-            _activeTags.Remove(chipTag);
+    public void BeginDrag(RuneGlyphDefinition glyph) {
+        GlyphDragStarted?.Invoke(glyph);
+    }
+
+    public void EndDrag(RuneGlyphDefinition glyph) {
+        GlyphDragEnded?.Invoke(glyph);
+    }
+
+    public void SetHovered(RuneGlyphDefinition glyph) {
+        Hovered = glyph;
+    }
+
+    public void ClearHovered(RuneGlyphDefinition glyph) {
+        // На соседнюю карточку курсор мог войти раньше, чем вышел с этой
+        if (Hovered == glyph)
+            Hovered = null;
+    }
+
+    private void SelectFilter(Filter selected) {
+        _filter = selected;
+        for (var i = 0; i < filters.Count; i++) {
+            var active = filters[i] == selected;
+            filters[i].fill.color = active ? theme.accent : Color.clear;
+            filters[i].label.color = active ? theme.accentText : theme.text;
         }
 
         RebuildVisibleItems();
     }
 
     private void RebuildVisibleItems() {
-        _visibleGlyphs.Clear();
-        for (var i = 0; i < _allGlyphs.Count; i++) {
-            var glyph = _allGlyphs[i];
-            if (glyph == null)
-                continue;
-            if (!PassesSearch(glyph))
-                continue;
-            if (!PassesTagFilter(glyph))
-                continue;
-            _visibleGlyphs.Add(glyph);
-        }
-
-        if (_sortMode == PaletteSortMode.GlyphTypeGrouped) {
-            _visibleGlyphs.Sort((a, b) => {
-                var typeCompare = a.glyphType.CompareTo(b.glyphType);
-                if (typeCompare != 0)
-                    return typeCompare;
-                return string.Compare(GetGlyphTitle(a), GetGlyphTitle(b), StringComparison.OrdinalIgnoreCase);
-            });
-        } else {
-            _visibleGlyphs.Sort((a, b) => string.Compare(GetGlyphTitle(a), GetGlyphTitle(b), StringComparison.OrdinalIgnoreCase));
-        }
-
-        for (var i = 0; i < _items.Count; i++) {
-            if (_items[i] != null)
-                Destroy(_items[i].gameObject);
-        }
+        Hovered = null;
         _items.Clear();
-
         for (var i = itemsRoot.childCount - 1; i >= 0; i--) {
             Destroy(itemsRoot.GetChild(i).gameObject);
         }
 
-        var lastType = RuneGlyphType.Core;
-        var hasLastType = false;
-        for (var i = 0; i < _visibleGlyphs.Count; i++) {
-            var glyph = _visibleGlyphs[i];
-            if (_sortMode == PaletteSortMode.GlyphTypeGrouped) {
-                if (!hasLastType || lastType != glyph.glyphType) {
-                    AddTypeHeader(glyph.glyphType);
-                    lastType = glyph.glyphType;
-                    hasLastType = true;
-                }
-            }
-
-            var button = Instantiate(itemPrefab, itemsRoot);
-            button.Setup(glyph, HandleGlyphClick);
-            button.SetSelected(false, normalColor, selectedColor);
-            _items.Add(button);
+        for (var i = 0; i < GroupOrder.Length; i++) {
+            AddGroup(GroupOrder[i]);
         }
 
-        ApplySelection();
+        emptyText.gameObject.SetActive(_items.Count == 0 && _allGlyphs.Count > 0);
+        scroll.verticalNormalizedPosition = 1f;
+        SetSelectedGlyph(_selectedGlyphId);
     }
 
-    private void HandleGlyphClick(RuneGlyphDefinition glyph) {
-        _selectedGlyphId = glyph != null ? glyph.glyphId : string.Empty;
-        ApplySelection();
-        GlyphClicked?.Invoke(glyph);
-    }
+    private void AddGroup(RuneGlyphType type) {
+        if (!_filter.all && _filter.type != type)
+            return;
 
-    private void ApplySelection() {
-        for (var i = 0; i < _items.Count; i++) {
-            var glyph = i < _visibleGlyphs.Count ? _visibleGlyphs[i] : null;
-            var selected = glyph != null && glyph.glyphId == _selectedGlyphId;
-            _items[i].SetSelected(selected, normalColor, selectedColor);
+        var glyphs = _allGlyphs.FindAll(it => it.glyphType == type && PassesSearch(it));
+        if (glyphs.Count == 0)
+            return;
+
+        glyphs.Sort((a, b) => string.Compare(RuneText.Name(a), RuneText.Name(b), StringComparison.OrdinalIgnoreCase));
+        var group = Instantiate(groupPrefab, itemsRoot);
+        group.SetTitle(RuneText.Group(type));
+        for (var i = 0; i < glyphs.Count; i++) {
+            var item = Instantiate(itemPrefab, group.Items);
+            item.Setup(glyphs[i], this);
+            _items.Add(item);
         }
     }
 
     private bool PassesSearch(RuneGlyphDefinition glyph) {
-        if (string.IsNullOrWhiteSpace(_searchText))
-            return true;
-
-        var query = _searchText.Trim();
+        var query = searchInput.text.Trim();
         if (query.Length == 0)
             return true;
 
-        if (!string.IsNullOrWhiteSpace(glyph.displayName) && glyph.displayName.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
-            return true;
-        if (!string.IsNullOrWhiteSpace(glyph.glyphId) && glyph.glyphId.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
-            return true;
-
-        for (var i = 0; i < glyph.glyphTags.Count; i++) {
-            if (glyph.glyphTags[i].ToString().IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
-                return true;
-        }
-
-        return false;
+        // Английские имена остаются рабочими и на русском: их видно в описаниях и в чате
+        return Contains(RuneText.Name(glyph), query) || Contains(glyph.displayName, query) ||
+               Contains(glyph.glyphId, query) ||
+               glyph.glyphTags.Exists(it => Contains(it.name, query) || Contains(RuneText.Tag(it), query));
     }
 
-    private bool PassesTagFilter(RuneGlyphDefinition glyph) {
-        if (_activeTags.Count == 0)
-            return true;
-
-        for (var i = 0; i < glyph.glyphTags.Count; i++) {
-            if (_activeTags.Contains(glyph.glyphTags[i]))
-                return true;
-        }
-
-        return false;
-    }
-
-    private void AddTypeHeader(RuneGlyphType glyphType) {
-        if (groupHeaderPrefab == null)
-            return;
-
-        var header = Instantiate(groupHeaderPrefab, itemsRoot);
-        var text = header.GetComponentInChildren<TMP_Text>();
-        if (text != null)
-            text.text = glyphType.ToString();
-    }
-
-    private static string GetGlyphTitle(RuneGlyphDefinition glyph) {
-        return string.IsNullOrWhiteSpace(glyph.displayName) ? glyph.glyphId : glyph.displayName;
+    private static bool Contains(string text, string query) {
+        return !string.IsNullOrEmpty(text) && text.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
     }
 }
-

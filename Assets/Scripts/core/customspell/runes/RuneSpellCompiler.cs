@@ -56,7 +56,7 @@ public class RuneSpellCompiler {
             updatedAtUtc = draft.updatedAtUtc,
         });
         if (Encoding.UTF8.GetByteCount(json) > FixedString4096Bytes.UTF8MaxLengthInBytes) {
-            error = "Too many runes to use in battle.";
+            error = R.Rune("error.tooManyRunes");
             return false;
         }
 

@@ -3,18 +3,18 @@
  */
 public abstract class TriggerGlyphBase : RuneGlyphDefinition {
     protected virtual bool ApplyProjectile(RuneGlyphContext ctx, ProjectileDefinition projectile) {
-        ctx.AddError($"{glyphId} works only with areas.");
+        ctx.AddError(R.Rune("error.onlyAreas", RuneText.Name(this)));
         return false;
     }
 
     protected virtual bool ApplyZone(RuneGlyphContext ctx, ZoneDefinition zone) {
-        ctx.AddError($"{glyphId} works only with projectiles.");
+        ctx.AddError(R.Rune("error.onlyProjectiles", RuneText.Name(this)));
         return false;
     }
 
     public override bool Apply(RuneGlyphContext ctx) {
         if (ctx.nestedSpell == null) {
-            ctx.AddError($"{glyphId} trigger requires a spell linked to its input.");
+            ctx.AddError(R.Rune("error.needsInput", RuneText.Name(this)));
             return false;
         }
 
@@ -24,7 +24,7 @@ public abstract class TriggerGlyphBase : RuneGlyphDefinition {
             case CoreType.Zone:
                 return ApplyZone(ctx, ctx.workingSpell.zone);
             default:
-                ctx.AddError($"{glyphId} works only with projectiles and areas.");
+                ctx.AddError(R.Rune("error.onlyProjectilesAndAreas", RuneText.Name(this)));
                 return false;
         }
     }
@@ -32,7 +32,7 @@ public abstract class TriggerGlyphBase : RuneGlyphDefinition {
     /** У события одно заклинание, вторая такая же руна молча заменила бы первую */
     protected bool TrySet(RuneGlyphContext ctx, ref SpellDefinition slot) {
         if (slot != null) {
-            ctx.AddError($"{glyphId} trigger is already used in this spell.");
+            ctx.AddError(R.Rune("error.triggerUsed", RuneText.Name(this)));
             return false;
         }
 
@@ -48,7 +48,7 @@ public abstract class TriggerGlyphBase : RuneGlyphDefinition {
             _ => moveSpeed > 0f
         };
         if (!moves)
-            ctx.AddError($"{glyphId} requires a moving spell: add a movement rune and speed.");
+            ctx.AddError(R.Rune("error.needsMovement", RuneText.Name(this)));
         return moves;
     }
 }

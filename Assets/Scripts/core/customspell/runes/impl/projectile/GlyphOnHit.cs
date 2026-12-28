@@ -5,7 +5,7 @@ public class GlyphOnHit : RuneGlyphDefinition {
     public override bool Apply(RuneGlyphContext ctx) {
         if (ctx.workingSpell.coreType == CoreType.Projectile) {
             if (ctx.nestedSpell == null) {
-                ctx.AddError("OnHit trigger requires nested spell.");
+                ctx.AddError(R.Rune("error.needsInput", RuneText.Name(this)));
                 return false;
             }
 

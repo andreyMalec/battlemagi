@@ -1,45 +1,53 @@
 using System;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-public class RuneGlyphPaletteButton : MonoBehaviour {
+public class RuneGlyphPaletteButton : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IBeginDragHandler, IDragHandler, IEndDragHandler {
+    [SerializeField] private RuneUiTheme theme;
     [SerializeField] private Button button;
-    [SerializeField] private Image background;
+    [SerializeField] private Image border;
+    [SerializeField] private RuneIconView icon;
     [SerializeField] private TMP_Text title;
     [SerializeField] private TMP_Text manaCost;
-    [SerializeField] private FlexboxLayout tagsRoot;
-    [SerializeField] private GameObject tagsItemPrefab;
 
-    private Action<RuneGlyphDefinition> _onClick;
-    private RuneGlyphDefinition _glyph;
+    private RuneGlyphPaletteView _palette;
 
-    public void Setup(RuneGlyphDefinition glyph, Action<RuneGlyphDefinition> onClick) {
-        _glyph = glyph;
-        _onClick = onClick;
-        title.text = string.IsNullOrWhiteSpace(glyph.displayName) ? glyph.glyphId : glyph.displayName;
-        manaCost.text = $"+{glyph.baseCost}";
-        button.onClick.RemoveAllListeners();
-        button.onClick.AddListener(HandleClick);
-        // var tags = tagsRoot.GetComponent<RectTransform>();
-        // for (int i = 0; i < tags.childCount; i++) {
-        //     Destroy(tags.GetChild(i).gameObject);
-        // }
-        //
-        // for (var i = 0; i < glyph.glyphTags.Count; i++) {
-        //     var tag = glyph.glyphTags[i];
-        //     var tagItem = Instantiate(tagsItemPrefab, tags);
-        //     var tagText = tagItem.GetComponentInChildren<TMP_Text>();
-        //     tagText.text = tag.ToString();
-        // }
-        // tagsRoot.SetDirty();
+    public RuneGlyphDefinition Glyph { get; private set; }
+
+    public void Setup(RuneGlyphDefinition glyph, RuneGlyphPaletteView palette) {
+        Glyph = glyph;
+        _palette = palette;
+        title.text = RuneText.Name(glyph);
+        manaCost.text = $"{glyph.baseCost:0.##}";
+        icon.Bind(glyph);
+        button.onClick.AddListener(() => _palette.Click(Glyph));
+        SetSelected(false);
     }
 
-    public void SetSelected(bool selected, Color normalColor, Color selectedColor) {
-        background.color = selected ? selectedColor : normalColor;
+    public void SetSelected(bool selected) {
+        border.color = selected ? theme.selected : theme.cardBorder;
     }
 
-    private void HandleClick() {
-        _onClick?.Invoke(_glyph);
+    public void OnPointerEnter(PointerEventData eventData) {
+        _palette.SetHovered(Glyph);
+    }
+
+    public void OnPointerExit(PointerEventData eventData) {
+        _palette.ClearHovered(Glyph);
+    }
+
+    public void OnBeginDrag(PointerEventData eventData) {
+        // Иначе руна, которую отпустили над своей же карточкой, получит еще и щелчок
+        eventData.eligibleForClick = false;
+        _palette.BeginDrag(Glyph);
+    }
+
+    public void OnDrag(PointerEventData eventData) {
+    }
+
+    public void OnEndDrag(PointerEventData eventData) {
+        _palette.EndDrag(Glyph);
     }
 }

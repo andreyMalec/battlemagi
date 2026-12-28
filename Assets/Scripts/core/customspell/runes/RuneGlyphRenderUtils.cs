@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using UnityEngine;
 
 public static class RuneGlyphRenderUtils {
     private static readonly HexCoord[] SideDeltas = {
@@ -41,6 +42,66 @@ public static class RuneGlyphRenderUtils {
         }
 
         return mask;
+    }
+
+    /** Клетки руны на поле, первая - выход */
+    public static List<HexCoord> GetCells(RuneGlyphDefinition glyph, HexCoord anchor, int rotation) {
+        var cells = new List<HexCoord>(glyph.shape.Count);
+        for (var i = 0; i < glyph.shape.Count; i++) {
+            cells.Add(anchor + HexCoord.Rotate(glyph.shape[i].ToCoord(), rotation));
+        }
+
+        return cells;
+    }
+
+    public static int GetOutputSide(RuneGlyphDefinition glyph, int rotation) {
+        return NormalizeSide(glyph.outputSide - rotation);
+    }
+
+    /** Клетка руны, ближайшая к ее середине: на ней значок, за нее же руну держит курсор */
+    public static HexCoord GetCenterCell(RuneGlyphDefinition glyph) {
+        var middle = Vector2.zero;
+        for (var i = 0; i < glyph.shape.Count; i++) {
+            middle += ToPlane(glyph.shape[i].ToCoord()) / glyph.shape.Count;
+        }
+
+        var best = new HexCoord(0, 0);
+        var bestDistance = float.MaxValue;
+        for (var i = 0; i < glyph.shape.Count; i++) {
+            var cell = glyph.shape[i].ToCoord();
+            var distance = (ToPlane(cell) - middle).sqrMagnitude;
+            // Зазор нужен, чтобы из одинаково близких клеток всегда выбиралась первая
+            if (distance >= bestDistance - 0.001f)
+                continue;
+            best = cell;
+            bestDistance = distance;
+        }
+
+        return best;
+    }
+
+    /** Центр клетки на плоскости при радиусе клетки 1 */
+    public static Vector2 ToPlane(HexCoord coord) {
+        return new Vector2(Mathf.Sqrt(3f) * (coord.q + 0.5f * coord.r), 1.5f * coord.r);
+    }
+
+    /** Клетка, в которую попадает точка плоскости при радиусе клетки 1 */
+    public static HexCoord FromPlane(Vector2 point) {
+        var r = point.y / 1.5f;
+        var q = point.x / Mathf.Sqrt(3f) - r * 0.5f;
+        var s = -q - r;
+        var roundQ = Mathf.RoundToInt(q);
+        var roundR = Mathf.RoundToInt(r);
+        var roundS = Mathf.RoundToInt(s);
+        var errorQ = Mathf.Abs(roundQ - q);
+        var errorR = Mathf.Abs(roundR - r);
+        var errorS = Mathf.Abs(roundS - s);
+        // Сумма координат должна остаться нулевой, поправляем ту, что округлилась сильнее всех
+        if (errorQ > errorR && errorQ > errorS)
+            roundQ = -roundR - roundS;
+        else if (errorR > errorS)
+            roundR = -roundQ - roundS;
+        return new HexCoord(roundQ, roundR);
     }
 
     public static bool[] BuildContourMask(HexCoord cell, HashSet<HexCoord> shape) {

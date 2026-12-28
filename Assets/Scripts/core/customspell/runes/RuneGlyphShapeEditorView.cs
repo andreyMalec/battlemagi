@@ -4,7 +4,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 public class RuneGlyphShapeEditorView : MonoBehaviour {
-    [SerializeField] public bool canEditShape = true;
+    [SerializeField] private bool canEditShape = true;
     [SerializeField] private RectTransform gridRoot;
     [SerializeField] private RuneHexCellButton cellPrefab;
     [SerializeField] private float cellSize = 22f;
@@ -30,6 +30,9 @@ public class RuneGlyphShapeEditorView : MonoBehaviour {
     private bool _dragActive;
     private HexCoord _dragCurrentCell;
     private bool _suppressNextClick;
+
+    /** Инструмент разработчика: в сборке игры меняет форму только до выхода, поэтому там его нет */
+    public bool IsAvailable => Application.isEditor && canEditShape;
 
     private void Awake() {
         BuildGrid();
@@ -103,7 +106,8 @@ public class RuneGlyphShapeEditorView : MonoBehaviour {
                     HandleCellDragEnd);
                 if (defaultCellSprite != null)
                     cell.SetSprite(defaultCellSprite);
-                ((RectTransform)cell.transform).anchoredPosition = AxialToUi(coord, cellSize);
+                cell.SetRadius(cellSize);
+                ((RectTransform)cell.transform).anchoredPosition = RuneGlyphRenderUtils.ToPlane(coord) * cellSize;
                 _cells[coord] = cell;
             }
         }
@@ -214,14 +218,8 @@ public class RuneGlyphShapeEditorView : MonoBehaviour {
                 pair.Value.SetSprite(defaultCellSprite);
             }
 
-            pair.Value.SetOutputMarker(isOutput && filled, _outputSide, outputMarkerColor, null, outputTriangleSprite);
+            pair.Value.SetOutputMarker(isOutput && filled, _outputSide, outputMarkerColor, outputTriangleSprite);
         }
-    }
-
-    private static Vector2 AxialToUi(HexCoord coord, float size) {
-        var x = size * (Mathf.Sqrt(3f) * coord.q + Mathf.Sqrt(3f) * 0.5f * coord.r);
-        var y = size * (1.5f * coord.r);
-        return new Vector2(x, y);
     }
 
     private bool TryMoveHeldCell(HexCoord targetCell) {

@@ -24,6 +24,7 @@ public class RuneSpellMetadata {
 
 public class RuneSpellLocalStorage {
     private readonly string _rootPath;
+    public const int MaxLoadout = PlayerManager.MaxRuneSpells;
     private const string GridFileName = "grid.json";
     private const string MetadataFileName = "metadata.json";
 
@@ -77,13 +78,13 @@ public class RuneSpellLocalStorage {
     ) {
         savedFileName = SanitizeFileName(spellName);
         if (string.IsNullOrWhiteSpace(savedFileName)) {
-            error = "Spell name is empty";
+            error = R.Rune("error.emptyName");
             return false;
         }
 
         if (IsNameTaken(spellName, sourceFileName)) {
             if (!replaceExisting) {
-                error = $"{savedFileName} already exists";
+                error = R.Rune("error.nameTaken", savedFileName);
                 return false;
             }
 
@@ -106,13 +107,13 @@ public class RuneSpellLocalStorage {
 
             Directory.CreateDirectory(spellPath);
 
-            draft.name = spellName;
+            draft.name = savedFileName;
             var metadata = ReadMetadata(spellPath);
             if (metadata == null && !string.IsNullOrWhiteSpace(sourcePath))
                 metadata = ReadMetadata(sourcePath);
             if (metadata == null)
                 metadata = new RuneSpellMetadata();
-            metadata.name = spellName;
+            metadata.name = savedFileName;
             metadata.words = draft.words;
             metadata.updatedAtUtc = string.IsNullOrWhiteSpace(draft.updatedAtUtc)
                 ? DateTime.UtcNow.ToString("dd MMMM yy HH:mm")
@@ -144,7 +145,7 @@ public class RuneSpellLocalStorage {
         error = string.Empty;
 
         if (string.IsNullOrWhiteSpace(fileName)) {
-            error = "Save file name is empty";
+            error = R.Rune("error.saveNotFound");
             return false;
         }
 
@@ -159,14 +160,14 @@ public class RuneSpellLocalStorage {
 
             var legacyFilePath = Path.Combine(_rootPath, sanitized);
             if (!File.Exists(legacyFilePath)) {
-                error = "Save file not found";
+                error = R.Rune("error.saveNotFound");
                 return false;
             }
 
             var legacyJson = File.ReadAllText(legacyFilePath);
             draft = SpellJsonSerializer.FromJson<RuneSpellDraft>(legacyJson);
             if (draft == null) {
-                error = "Failed to parse save file";
+                error = R.Rune("error.saveBroken");
                 return false;
             }
 
@@ -211,7 +212,7 @@ public class RuneSpellLocalStorage {
     public bool Delete(string fileName, out string error) {
         error = string.Empty;
         if (string.IsNullOrWhiteSpace(fileName)) {
-            error = "Save file name is empty";
+            error = R.Rune("error.saveNotFound");
             return false;
         }
 
@@ -229,7 +230,7 @@ public class RuneSpellLocalStorage {
                 return true;
             }
 
-            error = "Save not found";
+            error = R.Rune("error.saveNotFound");
             return false;
         } catch (Exception ex) {
             error = ex.Message;
@@ -237,10 +238,27 @@ public class RuneSpellLocalStorage {
         }
     }
 
+    /**
+     * Набор для боя. Раньше можно было отметить больше MaxLoadout заклинаний:
+     * остаются самые новые, как их и брало лобби, а с лишних отметка снимается
+     */
+    public List<RuneSpellSaveInfo> ListLoadout() {
+        var selected = List().FindAll(it => it.IsSelectedForLoadout);
+        for (var i = MaxLoadout; i < selected.Count; i++) {
+            SetSelectedForLoadout(selected[i].FileName, false, out _);
+        }
+
+        if (selected.Count > MaxLoadout)
+            selected.RemoveRange(MaxLoadout, selected.Count - MaxLoadout);
+        // По имени, чтобы места в наборе не менялись после каждого сохранения
+        selected.Sort((a, b) => string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase));
+        return selected;
+    }
+
     public bool SetSelectedForLoadout(string fileName, bool isSelectedForLoadout, out string error) {
         error = string.Empty;
         if (string.IsNullOrWhiteSpace(fileName)) {
-            error = "Save file name is empty";
+            error = R.Rune("error.saveNotFound");
             return false;
         }
 
@@ -248,7 +266,7 @@ public class RuneSpellLocalStorage {
             var sanitized = SanitizeFileName(fileName);
             var folderPath = Path.Combine(_rootPath, sanitized);
             if (!Directory.Exists(folderPath)) {
-                error = "Save folder not found";
+                error = R.Rune("error.saveNotFound");
                 return false;
             }
 
@@ -256,6 +274,11 @@ public class RuneSpellLocalStorage {
                 name = sanitized,
                 updatedAtUtc = DateTime.UtcNow.ToString("dd MMMM yy HH:mm"),
             };
+            if (isSelectedForLoadout && !metadata.isSelectedForLoadout && ListLoadout().Count >= MaxLoadout) {
+                error = R.Rune("error.loadoutFull", MaxLoadout.ToString());
+                return false;
+            }
+
             metadata.isSelectedForLoadout = isSelectedForLoadout;
 
             var metadataPath = Path.Combine(folderPath, MetadataFileName);
@@ -273,14 +296,14 @@ public class RuneSpellLocalStorage {
 
         var gridPath = Path.Combine(folderPath, GridFileName);
         if (!File.Exists(gridPath)) {
-            error = "grid.json not found";
+            error = R.Rune("error.saveBroken");
             return false;
         }
 
         var gridJson = File.ReadAllText(gridPath);
         var gridData = SpellJsonSerializer.FromJson<RuneSpellGridData>(gridJson);
         if (gridData == null) {
-            error = "Failed to parse grid.json";
+            error = R.Rune("error.saveBroken");
             return false;
         }
 
