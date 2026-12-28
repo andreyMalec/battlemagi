@@ -43,7 +43,10 @@ public enum TestAction {
     Note = 10,
 
     /** Сдвигает target вправо на value метров */
-    Move = 11
+    Move = 11,
+
+    /** Как Cast, но target стреляет в сторону и не попадает во второго участника */
+    CastAway = 12
 }
 
 /**
@@ -94,7 +97,10 @@ public enum TestCheckKind {
     CastRejected = 40,
 
     /** На сервере появилось заклинание spell этого участника. Быстрые снаряды живут меньше кадра, для них проверяйте урон */
-    SpellSpawned = 41
+    SpellSpawned = 41,
+
+    /** Осталось ровно value зарядов эха. Заряды считает владелец, поэтому проверять можно только A или бота */
+    EchoLeft = 42
 }
 
 [Serializable]

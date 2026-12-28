@@ -307,6 +307,8 @@ public class TestScenarioRunner : NetworkBehaviour {
             TestCheckKind.MovedCloser => before.distance - Distance(before) >= check.value,
             TestCheckKind.MovedAway => Distance(before) - before.distance >= check.value,
             TestCheckKind.CastRejected => _castStarted[(int)check.role] == false,
+            TestCheckKind.EchoLeft =>
+                participant.GetComponent<SpellCasterPlayer>().EchoCount == Mathf.RoundToInt(check.value),
             TestCheckKind.SpellSpawned => HasSpell(IdOf(participant), check.spell),
             _ => false
         };
@@ -334,11 +336,12 @@ public class TestScenarioRunner : NetworkBehaviour {
             var damageable = before.participant.GetComponent<Damageable>();
             var mana = before.participant.GetComponent<SpellCasterPlayer>().Mana;
             var state = before.participant.GetComponent<StateController>();
+            var echo = before.participant.GetComponent<SpellCasterPlayer>().EchoCount;
             actual = $"HP {before.health:0} → {damageable.Health.Health:0}, " +
                      $"броня {before.armor:0} → {damageable.Armor.Armor:0}, " +
                      $"мана {before.mana:0} → {mana.Mana:0}, " +
                      $"дистанция {before.distance:0.0} → {Distance(before):0.0}, " +
-                     $"холод {state.Chill.Value:0}, тьма {state.Darkness.Value:0}";
+                     $"холод {state.Chill.Value:0}, тьма {state.Darkness.Value:0}, эхо {echo}";
         }
 
         Fail($"ожидалось {expected} ({actual})");
@@ -370,6 +373,7 @@ public class TestScenarioRunner : NetworkBehaviour {
             TestCheckKind.MovedCloser => $"приблизился хотя бы на {check.value:0.#} м",
             TestCheckKind.MovedAway => $"отдалился хотя бы на {check.value:0.#} м",
             TestCheckKind.CastRejected => "каст отклонен",
+            TestCheckKind.EchoLeft => $"зарядов эха {check.value:0}",
             TestCheckKind.SpellSpawned => $"появилось заклинание {check.spell.name}",
             _ => check.kind.ToString()
         };
@@ -390,6 +394,9 @@ public class TestScenarioRunner : NetworkBehaviour {
                 return;
             case TestAction.Cast:
                 Cast(step.target, step.spell, true);
+                return;
+            case TestAction.CastAway:
+                Cast(step.target, step.spell, true, true);
                 return;
             case TestAction.ApplyEffect:
                 ApplyEffect(step.target, step.effect, false);
@@ -521,7 +528,7 @@ public class TestScenarioRunner : NetworkBehaviour {
         Log($"{role} ← {effect.name}");
     }
 
-    private void Cast(TestRole role, SpellDefinition spell, bool aimAtOther) {
+    private void Cast(TestRole role, SpellDefinition spell, bool aim, bool away = false) {
         if (spell == null) {
             Fail("шаг пропущен, заклинание не найдено");
             return;
@@ -530,19 +537,25 @@ public class TestScenarioRunner : NetworkBehaviour {
         if (!TryGetAlive(role, out var participant)) return;
 
         GameObject target = null;
-        if (aimAtOther) TryGetParticipant(Other(role), out target);
+        if (aim) TryGetParticipant(Other(role), out target);
         var aimPoint = target != null ? target.GetComponent<CharacterController>().bounds.center : Vector3.zero;
+        if (target != null && away) {
+            // Поворот на 90 градусов от второго участника
+            var from = participant.GetComponent<CharacterController>().bounds.center;
+            aimPoint = from + Quaternion.Euler(0f, 90f, 0f) * (aimPoint - from);
+        }
 
         // Боты принадлежат серверу, игрок кастует у себя: так проверяется весь путь клиент → сервер → клиент
         var id = IdOf(participant);
         if (id.IsBot)
-            StartCoroutine(CastBot(participant, spell, role, target, aimPoint));
+            StartCoroutine(CastBot(participant, spell, role, target, aimPoint, away));
         else
             CastClientRpc(spell.name, role, target != null, aimPoint, ToClient(id.Value));
     }
 
     private IEnumerator CastBot(
-        GameObject bot, SpellDefinition spell, TestRole role, GameObject target, Vector3 aimPoint
+        GameObject bot, SpellDefinition spell, TestRole role, GameObject target, Vector3 aimPoint,
+        bool away
     ) {
         var caster = bot.GetComponent<SpellCasterPlayer>();
         if (target != null) {
@@ -552,7 +565,7 @@ public class TestScenarioRunner : NetworkBehaviour {
         }
 
         CastResultRpc(role, spell.name,
-            caster.CastScripted(spell, target != null ? target.GetComponent<SpellCasterPlayer>() : null));
+            caster.CastScripted(spell, target != null && !away ? target.GetComponent<SpellCasterPlayer>() : null));
     }
 
     [ClientRpc]
