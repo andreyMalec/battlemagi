@@ -1,0 +1,398 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e6747e47507b947dc792f912fe411934, type: 3}
+  m_Name: 19 Rune Triggers
+  m_EditorClassIdentifier: Assembly-CSharp::TestScenario
+  title: "\u0420\u0443\u043d\u044b-\u0442\u0440\u0438\u0433\u0433\u0435\u0440\u044b"
+  description: "A \u043a\u0430\u0441\u0442\u0443\u0435\u0442 \u0437\u0430\u043a\u043b\u0438\u043d\u0430\u043d\u0438\u044f \u0438\u0437 \u0440\u0443\u043d \u0441 \u043a\u0430\u0436\u0434\u044b\u043c \u0442\u0440\u0438\u0433\u0433\u0435\u0440\u043e\u043c, \u0442\u0440\u0438\u0433\u0433\u0435\u0440 \u0441\u043e\u0437\u0434\u0430\u0435\u0442 \u0432\u0437\u0440\u044b\u0432."
+  distance: 40
+  immortal: 1
+  runes:
+  - name: Step
+    words: 
+    version: 1
+    board:
+      radius: 6
+      glyphs:
+      - placementId: r00
+        glyphId: Bolt
+        anchor:
+          q: 0
+          r: 0
+        rotation: 2
+      - placementId: r01
+        glyphId: Fire
+        anchor:
+          q: -1
+          r: 0
+        rotation: 0
+      - placementId: r02
+        glyphId: OnStep
+        anchor:
+          q: 1
+          r: -4
+        rotation: 1
+      - placementId: r03
+        glyphId: Explosion
+        anchor:
+          q: 0
+          r: -5
+        rotation: 1
+      - placementId: r04
+        glyphId: Fire
+        anchor:
+          q: 2
+          r: -5
+        rotation: 3
+      links: []
+    updatedAtUtc: 
+  - name: MaxDistance
+    words: 
+    version: 1
+    board:
+      radius: 6
+      glyphs:
+      - placementId: r00
+        glyphId: Bolt
+        anchor:
+          q: 0
+          r: 0
+        rotation: 2
+      - placementId: r01
+        glyphId: Fire
+        anchor:
+          q: -1
+          r: 0
+        rotation: 0
+      - placementId: r02
+        glyphId: OnMaxDistance
+        anchor:
+          q: 1
+          r: -3
+        rotation: 1
+      - placementId: r03
+        glyphId: Explosion
+        anchor:
+          q: -1
+          r: -2
+        rotation: 5
+      - placementId: r04
+        glyphId: Fire
+        anchor:
+          q: -1
+          r: -2
+        rotation: 0
+      links: []
+    updatedAtUtc: 
+  - name: HalfLife
+    words: 
+    version: 1
+    board:
+      radius: 6
+      glyphs:
+      - placementId: r00
+        glyphId: Cloud
+        anchor:
+          q: 0
+          r: 0
+        rotation: 2
+      - placementId: r01
+        glyphId: Fire
+        anchor:
+          q: 1
+          r: -1
+        rotation: 5
+      - placementId: r02
+        glyphId: OnLifetimeHalf
+        anchor:
+          q: -2
+          r: 4
+        rotation: 4
+      - placementId: r03
+        glyphId: Explosion
+        anchor:
+          q: -5
+          r: 4
+        rotation: 0
+      - placementId: r04
+        glyphId: Fire
+        anchor:
+          q: -4
+          r: 2
+        rotation: 1
+      links: []
+    updatedAtUtc: 
+  - name: EndLife
+    words: 
+    version: 1
+    board:
+      radius: 6
+      glyphs:
+      - placementId: r00
+        glyphId: Cloud
+        anchor:
+          q: 0
+          r: 0
+        rotation: 2
+      - placementId: r01
+        glyphId: Fire
+        anchor:
+          q: 1
+          r: -1
+        rotation: 5
+      - placementId: r02
+        glyphId: OnLifetimeEnd
+        anchor:
+          q: -2
+          r: 4
+        rotation: 4
+      - placementId: r03
+        glyphId: Explosion
+        anchor:
+          q: -5
+          r: 5
+        rotation: 0
+      - placementId: r04
+        glyphId: Fire
+        anchor:
+          q: -5
+          r: 5
+        rotation: 3
+      links: []
+    updatedAtUtc: 
+  - name: Destroyed
+    words: 
+    version: 1
+    board:
+      radius: 6
+      glyphs:
+      - placementId: r00
+        glyphId: Cloud
+        anchor:
+          q: 0
+          r: 0
+        rotation: 2
+      - placementId: r01
+        glyphId: Force
+        anchor:
+          q: 1
+          r: -1
+        rotation: 5
+      - placementId: r02
+        glyphId: Area
+        anchor:
+          q: 2
+          r: 0
+        rotation: 4
+      - placementId: r03
+        glyphId: Area
+        anchor:
+          q: -3
+          r: 1
+        rotation: 0
+      - placementId: r04
+        glyphId: Area
+        anchor:
+          q: -2
+          r: 0
+        rotation: 0
+      - placementId: r05
+        glyphId: OnSpellDestroyed
+        anchor:
+          q: 4
+          r: -2
+        rotation: 3
+      - placementId: r06
+        glyphId: Explosion
+        anchor:
+          q: 5
+          r: -5
+        rotation: 1
+      - placementId: r07
+        glyphId: Fire
+        anchor:
+          q: 4
+          r: -3
+        rotation: 4
+      links: []
+    updatedAtUtc: 
+  - name: Shot
+    words: 
+    version: 1
+    board:
+      radius: 6
+      glyphs:
+      - placementId: r00
+        glyphId: Bolt
+        anchor:
+          q: 0
+          r: 0
+        rotation: 2
+      - placementId: r01
+        glyphId: Fire
+        anchor:
+          q: -1
+          r: 0
+        rotation: 0
+      links: []
+    updatedAtUtc: 
+  steps:
+  - delay: 1
+    action: 7
+    target: 0
+    value: 0
+    effect: {fileID: 0}
+    spell: {fileID: 0}
+    rune: Step
+    note: "\u041f\u043e \u043f\u0443\u0442\u0438 \u0441\u0442\u0440\u0435\u043b\u044b \u0442\u0440\u0438 \u0432\u0437\u0440\u044b\u0432\u0430, \u0447\u0435\u0440\u0435\u0437 \u043a\u0430\u0436\u0434\u044b\u0435 10 \u043c"
+    window: 4
+    checks:
+    - kind: 43
+      role: 0
+      value: 3
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+      rune: 
+    - kind: 0
+      role: 1
+      value: 5
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+      rune: 
+  - delay: 3
+    action: 9
+    target: 1
+    value: 0
+    effect: {fileID: 0}
+    spell: {fileID: 0}
+    rune: 
+    note: 
+    window: 0
+    checks: []
+  - delay: 0.2
+    action: 7
+    target: 0
+    value: 0
+    effect: {fileID: 0}
+    spell: {fileID: 0}
+    rune: MaxDistance
+    note: "\u0421\u0442\u0440\u0435\u043b\u0430 \u0438\u0441\u0447\u0435\u0437\u0430\u0435\u0442 \u0432 20 \u043c \u043e\u0442 A, \u043d\u0430 \u0441\u0435\u0440\u0435\u0434\u0438\u043d\u0435 \u043f\u0443\u0442\u0438, \u0438 \u0434\u043e B \u043d\u0435 \u0434\u043e\u043b\u0435\u0442\u0430\u0435\u0442"
+    window: 3
+    checks:
+    - kind: 43
+      role: 0
+      value: 1
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+      rune: 
+    - kind: 1
+      role: 1
+      value: 0
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+      rune: 
+  - delay: 1
+    action: 7
+    target: 0
+    value: 0
+    effect: {fileID: 0}
+    spell: {fileID: 0}
+    rune: HalfLife
+    note: "\u041e\u0431\u043b\u0430\u043a\u043e \u0436\u0438\u0432\u0435\u0442 10 \u0441\u0435\u043a\u0443\u043d\u0434"
+    window: 4
+    checks:
+    - kind: 44
+      role: 0
+      value: 0
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+      rune: 
+  - delay: 0
+    action: 10
+    target: 0
+    value: 0
+    effect: {fileID: 0}
+    spell: {fileID: 0}
+    rune: 
+    note: "\u0412\u0437\u0440\u044b\u0432 \u043d\u0430 \u043f\u043e\u043b\u043e\u0432\u0438\u043d\u0435 \u0436\u0438\u0437\u043d\u0438 \u043e\u0431\u043b\u0430\u043a\u0430"
+    window: 3
+    checks:
+    - kind: 43
+      role: 0
+      value: 1
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+      rune: 
+  - delay: 5
+    action: 7
+    target: 0
+    value: 0
+    effect: {fileID: 0}
+    spell: {fileID: 0}
+    rune: EndLife
+    note: "\u0415\u0449\u0435 \u043e\u0434\u043d\u043e \u043e\u0431\u043b\u0430\u043a\u043e \u043d\u0430 10 \u0441\u0435\u043a\u0443\u043d\u0434"
+    window: 7.5
+    checks:
+    - kind: 44
+      role: 0
+      value: 0
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+      rune: 
+  - delay: 0
+    action: 10
+    target: 0
+    value: 0
+    effect: {fileID: 0}
+    spell: {fileID: 0}
+    rune: 
+    note: "\u0412\u0437\u0440\u044b\u0432 \u0432 \u043a\u043e\u043d\u0446\u0435 \u0436\u0438\u0437\u043d\u0438 \u043e\u0431\u043b\u0430\u043a\u0430"
+    window: 5
+    checks:
+    - kind: 43
+      role: 0
+      value: 1
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+      rune: 
+  - delay: 1
+    action: 7
+    target: 0
+    value: 0
+    effect: {fileID: 0}
+    spell: {fileID: 0}
+    rune: Destroyed
+    note: "\u041f\u043e\u043b\u0435 \u0441\u0438\u043b\u044b \u0432\u043e\u043a\u0440\u0443\u0433 A"
+    window: 1.5
+    checks:
+    - kind: 44
+      role: 0
+      value: 0
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+      rune: 
+  - delay: 0
+    action: 7
+    target: 1
+    value: 0
+    effect: {fileID: 0}
+    spell: {fileID: 0}
+    rune: Shot
+    note: "\u041f\u043e\u043b\u0435 \u0443\u043d\u0438\u0447\u0442\u043e\u0436\u0430\u0435\u0442 \u0441\u043d\u0430\u0440\u044f\u0434 B, \u043d\u0430 \u0435\u0433\u043e \u043c\u0435\u0441\u0442\u0435 \u043e\u0441\u0442\u0430\u0435\u0442\u0441\u044f \u0432\u0437\u0440\u044b\u0432"
+    window: 3
+    checks:
+    - kind: 43
+      role: 0
+      value: 1
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+      rune: 

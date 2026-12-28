@@ -542,12 +542,25 @@ public class RuneSpellAssembler {
 
                 if (!triggerGlyph.Apply(context)) {
                     error = $"Trigger apply failed: {triggerGlyph.glyphId}";
+                    error += "\n" + string.Join("\n", context.errors);
                     return false;
                 }
 
                 AddGlyphTags(context, triggerGlyph);
 
                 context.appliedPlacements.Add(childTriggerId);
+            }
+
+            if (context.IsSelf() && spell.effects.Count == 0) {
+                error = $"{coreGlyph.glyphId} requires an element.";
+                return false;
+            }
+
+            if (context.IsSelf() && spell.effects.Exists(it => it.effect.BlocksIncomingStatuses) &&
+                spell.effects.Exists(it => !it.effect.BlocksIncomingStatuses)) {
+                // Иммунитет снял бы остальные баффы или не пустил бы их, смотря что наложилось раньше
+                error = "Status immunity can't be combined with other elements.";
+                return false;
             }
 
             spell.Validate();

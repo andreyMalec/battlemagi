@@ -32,7 +32,35 @@ public abstract class ElementGlyphBase : RuneGlyphDefinition {
         ctx.workingSpell.damage.tickInterval = areaDamageTickInterval;
     }
 
+    /** Бафф, который стихия дает заклинателю при касте на себя */
+    protected abstract void ApplySelf(RuneGlyphContext ctx);
+
+    /** Добавляет эффект к уже наложенным, чтобы в одном касте на себя сочетались разные стихии */
+    protected static T AddBuff<T>(
+        RuneGlyphContext ctx, StatusEffectType type, string effectName, float duration, Color color,
+        StatType stat = default
+    ) where T : StatusEffectData {
+        var buff = CreateInstance<T>();
+        buff.effectName = effectName;
+        buff.duration = duration;
+        buff.color = color;
+
+        var effect = CreateInstance<EffectDefinition>();
+        effect.effect = buff;
+        effect.oneShot = true;
+        effect.target = EffectTarget.Self;
+        effect.type = type;
+        effect.stat = stat;
+        ctx.workingSpell.effects.Add(effect);
+        return buff;
+    }
+
     public override bool Apply(RuneGlyphContext ctx) {
+        if (ctx.IsSelf()) {
+            ApplySelf(ctx);
+            return true;
+        }
+
         ApplyBase(ctx);
 
         if (ctx.IsProjectile()) {

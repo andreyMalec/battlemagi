@@ -12,6 +12,10 @@ public class GlyphToxic : ElementGlyphBase {
     public float resistDuration = 3f;
     public float resistMultiplier = 1.25f;
 
+    [Header("Self")]
+    public float selfRegenMultiplier = 4f;
+    public float selfDuration = 8f;
+
     protected override void ApplyBase(RuneGlyphContext ctx) {
         var effectResist = CreateInstance<EffectDefinition>();
         var resist = CreateInstance<ResistMultiplierEffect>();
@@ -37,5 +41,11 @@ public class GlyphToxic : ElementGlyphBase {
         effectDot.type = StatusEffectType.DamageOverTime;
 
         ctx.workingSpell.effects = new List<EffectDefinition> { effectResist, effectDot };
+    }
+
+    protected override void ApplySelf(RuneGlyphContext ctx) {
+        AddBuff<HealthRegenMultiplierEffect>(
+            ctx, StatusEffectType.StatMultiplier, "GlyphToxic Buff", selfDuration, new Color(0.3f, 1f, 0.2f, 1f), StatType.HealthRegen
+        ).multiplier = selfRegenMultiplier;
     }
 }

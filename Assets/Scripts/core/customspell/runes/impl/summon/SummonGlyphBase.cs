@@ -31,6 +31,12 @@ public abstract class SummonGlyphBase : RuneGlyphDefinition {
             return false;
         }
 
+        if (ctx.nestedSpell.coreType == CoreType.Self) {
+            // Баффы ложатся на заклинателя, а у призванного существа они ни на что не влияют
+            ctx.AddError($"{glyphId} can't cast self spells.");
+            return false;
+        }
+
         var spell = ctx.workingSpell;
         spell.coreType = CoreType.Summon;
         spell.lifetime = lifetime;

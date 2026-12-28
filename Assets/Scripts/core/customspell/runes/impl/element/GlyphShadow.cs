@@ -9,6 +9,10 @@ public class GlyphShadow : ElementGlyphBase {
     public float damageDuration = 3f;
     public float damageMultiplier = 0.6f;
 
+    [Header("Self")]
+    public float selfIncomingDamageMultiplier = 0.6f;
+    public float selfDuration = 8f;
+
     protected override void ApplyBase(RuneGlyphContext ctx) {
         var effectDamage = CreateInstance<EffectDefinition>();
         var damage = CreateInstance<DamageMultiplierEffect>();
@@ -58,5 +62,11 @@ public class GlyphShadow : ElementGlyphBase {
         var effect = ctx.workingSpell.effects[1];
         effect.oneShot = false;
         effect.effect.compare = EffectCompare.ResetTime;
+    }
+
+    protected override void ApplySelf(RuneGlyphContext ctx) {
+        AddBuff<ResistMultiplierEffect>(
+            ctx, StatusEffectType.StatMultiplier, "GlyphShadow Buff", selfDuration, new Color(0.4f, 0.1f, 0.7f, 1f), StatType.DamageReduction
+        ).multiplier = selfIncomingDamageMultiplier;
     }
 }

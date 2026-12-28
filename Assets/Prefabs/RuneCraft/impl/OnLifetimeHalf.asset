@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 787fc160367087a38c53c69697fa8135, type: 3}
+  m_Name: OnLifetimeHalf
+  m_EditorClassIdentifier: Assembly-CSharp::GlyphOnLifetimeHalf
+  glyphId: OnLifetimeHalf
+  enabled: 1
+  displayName: OnLifetimeHalf
+  glyphType: 10
+  outputSide: 0
+  baseCost: 1
+  repeatCostPercent: 0
+  glyphTags:
+  - {fileID: 11400000, guid: 1dadf7eef08e9ff489e7b022b9dda472, type: 2}
+  requiredTags: []
+  forbiddenTags: []
+  shape:
+  - q: 1
+    r: 0
+  - q: 1
+    r: -1
+  - q: 0
+    r: -1
+  - q: -1
+    r: 0

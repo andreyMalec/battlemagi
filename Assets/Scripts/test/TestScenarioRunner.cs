@@ -17,11 +17,16 @@ public class TestScenarioRunner : NetworkBehaviour {
     private const float CastDelay = 0.5f;
     private const string DamageSource = "Test";
 
+    /** Владелец заклинаний, собранных из рун сценариев. Не пересекается со Steam id игроков */
+    public const ulong RuneOwnerId = 1;
+
     public static TestScenarioRunner Instance { get; private set; }
 
     [SerializeField] private TestScenario[] scenarios;
     [SerializeField] private StatusEffectData[] effects;
     [SerializeField] private NavMeshSurface navMesh;
+    [SerializeField] private RuneGlyphList runeGlyphCatalog;
+    [SerializeField] private SpellDefinition runeBaseSpellTemplate;
 
     [Tooltip("Участники ставятся на ось Z этой точки симметрично относительно нее")]
     [SerializeField] private Transform center;
@@ -49,6 +54,9 @@ public class TestScenarioRunner : NetworkBehaviour {
     // Состояние запущенного сценария, только на сервере
     private readonly bool?[] _castStarted = new bool?[2];
     private readonly bool[] _rejectExpected = new bool[2];
+    private readonly HashSet<SpellInstance> _nestedBefore = new();
+    private readonly HashSet<SpellInstance> _nestedSpawned = new();
+    private readonly Dictionary<string, string> _runeErrors = new();
     private bool _scenarioActive;
     private int _failures;
     private (bool immortal, bool infiniteMana, bool botsPassive) _savedFlags;
@@ -60,6 +68,33 @@ public class TestScenarioRunner : NetworkBehaviour {
         // Навмеш нужен ботам, строим при загрузке, чтобы не хранить запеченные данные
         if (navMesh != null)
             navMesh.BuildNavMesh();
+        RegisterRunes();
+    }
+
+    /** Как и заклинания игроков, руны сценариев собирает у себя каждый участник */
+    private void RegisterRunes() {
+        DefaultSpells.ClearRuntimeSpells(RuneOwnerId);
+        var boardService = new RuneBoardService(runeGlyphCatalog.items);
+        var assembler = new RuneSpellAssembler(runeGlyphCatalog.items);
+        foreach (var scenario in scenarios) {
+            foreach (var draft in scenario.runes) {
+                var board = draft.board.Clone();
+                board.radius = runeGlyphCatalog.boardRadius;
+                boardService.RebuildAutoLinks(board);
+                if (assembler.TryAssemble(board, runeBaseSpellTemplate, out var spell, out var error)) {
+                    spell.spellName = draft.name;
+                    DefaultSpells.RegisterRuntimeSpell(RuneOwnerId, draft.name, spell);
+                    continue;
+                }
+
+                _runeErrors[draft.name] = error;
+                Debug.LogError($"[TestScenario] {scenario.title}: руны {draft.name} не собираются: {error}");
+            }
+        }
+    }
+
+    private static SpellDefinition GetRune(string runeName) {
+        return DefaultSpells.GetRuntime(DefaultSpells.BuildRuntimeSpellName(RuneOwnerId, runeName));
     }
 
     public override void OnDestroy() {
@@ -206,6 +241,9 @@ public class TestScenarioRunner : NetworkBehaviour {
         var role = (int)step.target;
         _castStarted[role] = null;
         _rejectExpected[role] = step.checks.Exists(it => it.kind == TestCheckKind.CastRejected);
+        _nestedSpawned.Clear();
+        _nestedBefore.Clear();
+        CollectNested(_nestedBefore);
         Execute(step);
         yield return Verify(step, before);
     }
@@ -215,6 +253,7 @@ public class TestScenarioRunner : NetworkBehaviour {
             !it.BotOnly || before[(int)it.role].participant?.GetComponent<BotCombatController>() != null);
         var elapsed = 0f;
         while (pending.Count > 0) {
+            CollectNested(_nestedSpawned);
             for (var i = pending.Count - 1; i >= 0; i--) {
                 var check = pending[i];
                 var met = IsMet(check, before[(int)check.role]);
@@ -310,6 +349,12 @@ public class TestScenarioRunner : NetworkBehaviour {
             TestCheckKind.EchoLeft =>
                 participant.GetComponent<SpellCasterPlayer>().EchoCount == Mathf.RoundToInt(check.value),
             TestCheckKind.SpellSpawned => HasSpell(IdOf(participant), check.spell),
+            TestCheckKind.TriggerFired => CountNested(IdOf(participant)) >= Mathf.Max(1f, check.value),
+            TestCheckKind.TriggerNotFired => CountNested(IdOf(participant)) == 0,
+            TestCheckKind.HasRuneBuffs => HasRuneBuffs(statusable, check.rune),
+            TestCheckKind.ArmorAtLeast => damageable.Armor.Armor >= check.value,
+            TestCheckKind.SpedUp =>
+                participant.GetComponent<Stats>().GetFinal(StatType.MoveSpeed) > before.speed + 0.01f,
             _ => false
         };
     }
@@ -322,6 +367,30 @@ public class TestScenarioRunner : NetworkBehaviour {
     private static bool HasSpell(ParticipantId id, SpellDefinition spell) {
         return SpellInstance.Active.Exists(it =>
             it != null && it.IsAlive && it.OwnerId == id && it.Bind.Context.Spell == spell);
+    }
+
+    private static void CollectNested(HashSet<SpellInstance> result) {
+        foreach (var spell in SpellInstance.Active) {
+            if (spell != null && spell.Bind != null && spell.Bind.Context.Spawned)
+                result.Add(spell);
+        }
+    }
+
+    private int CountNested(ParticipantId id) {
+        var count = 0;
+        foreach (var spell in _nestedSpawned) {
+            // Уже уничтоженные заклинания тоже считаем, поэтому владельца берем из контекста, а не у объекта
+            if (!_nestedBefore.Contains(spell) && spell.Bind.Context.OwnerId == id)
+                count++;
+        }
+
+        return count;
+    }
+
+    private static bool HasRuneBuffs(Statusable statusable, string runeName) {
+        var spell = GetRune(runeName);
+        return spell != null && spell.effects.TrueForAll(it =>
+            it.type == StatusEffectType.Armor || statusable.HasEffect(it.effect.effectName));
     }
 
     private void Report(TestCheck check, bool met, Snapshot before) {
@@ -375,6 +444,11 @@ public class TestScenarioRunner : NetworkBehaviour {
             TestCheckKind.CastRejected => "каст отклонен",
             TestCheckKind.EchoLeft => $"зарядов эха {check.value:0}",
             TestCheckKind.SpellSpawned => $"появилось заклинание {check.spell.name}",
+            TestCheckKind.TriggerFired => $"сработал триггер, хотя бы {Mathf.Max(1f, check.value):0} раз",
+            TestCheckKind.TriggerNotFired => "триггер не сработал",
+            TestCheckKind.HasRuneBuffs => $"действуют баффы {check.rune}",
+            TestCheckKind.ArmorAtLeast => $"брони не меньше {check.value:0}",
+            TestCheckKind.SpedUp => "скорость повышена",
             _ => check.kind.ToString()
         };
     }
@@ -389,14 +463,23 @@ public class TestScenarioRunner : NetworkBehaviour {
     // region Действия
 
     private void Execute(TestStep step) {
+        var spell = step.spell;
+        if (!string.IsNullOrEmpty(step.rune)) {
+            spell = GetRune(step.rune);
+            if (spell == null) {
+                Fail($"руны {step.rune} не собраны: {_runeErrors.GetValueOrDefault(step.rune, "нет в сценарии")}");
+                return;
+            }
+        }
+
         switch (step.action) {
             case TestAction.Note:
                 return;
             case TestAction.Cast:
-                Cast(step.target, step.spell, true);
+                Cast(step.target, spell, true);
                 return;
             case TestAction.CastAway:
-                Cast(step.target, step.spell, true, true);
+                Cast(step.target, spell, true, true);
                 return;
             case TestAction.ApplyEffect:
                 ApplyEffect(step.target, step.effect, false);

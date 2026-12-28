@@ -8,6 +8,10 @@ public class GlyphFrost : ElementGlyphBase {
 
     public float slowMultiplier = 0.7f;
 
+    [Header("Self")]
+    public float selfReflectMultiplier = 0.5f;
+    public float selfDuration = 8f;
+
     protected override void ApplyBase(RuneGlyphContext ctx) {
         var effectSlow = CreateInstance<EffectDefinition>();
         var slow = CreateInstance<SpeedMultiplierEffect>();
@@ -32,5 +36,12 @@ public class GlyphFrost : ElementGlyphBase {
         ctx.workingSpell.effects = new List<EffectDefinition> { effectSlow, effectRegen };
 
         ctx.workingSpell.damage.resourceTarget = DamageResourceTarget.Mana;
+    }
+
+    protected override void ApplySelf(RuneGlyphContext ctx) {
+        // Отражение урона включается по имени эффекта, см. StatusableNetworkBridge.HandleHit
+        AddBuff<ReflectMultiplierEffect>(
+            ctx, StatusEffectType.StatMultiplier, "Pain Mirror", selfDuration, new Color(0.7f, 0.7f, 0.7f, 1f), StatType.DamageReflection
+        ).multiplier = selfReflectMultiplier;
     }
 }
