@@ -7,7 +7,7 @@ using UnityEngine;
 public class GlyphOnSpellDestroyed : TriggerGlyphBase {
     protected override bool ApplyZone(RuneGlyphContext ctx, ZoneDefinition zone) {
         if (!zone.destroyIncomingSpells) {
-            ctx.AddError($"{glyphId} requires an area that destroys spells: add the Force element.");
+            ctx.AddError(R.Rune("error.needsForce", RuneText.Name(this)));
             return false;
         }
 

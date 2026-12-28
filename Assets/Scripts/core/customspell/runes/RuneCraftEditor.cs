@@ -57,9 +57,17 @@ public class RuneCraftEditor : MonoBehaviour {
             return;
         }
 
-        StampTime();
-        PlayerPrefs.SetString("Draft", SaveDraftJson(false));
+        StoreDraft();
         timer = 0f;
+    }
+
+    private void OnDisable() {
+        // Экран закрыли, последние правки еще могли не записаться
+        StoreDraft();
+    }
+
+    private void StoreDraft() {
+        PlayerPrefs.SetString("Draft", SaveDraftJson(false));
     }
 
     public bool TryAddGlyph(string glyphId, HexCoord anchor, int rotation = 0) {
@@ -72,6 +80,10 @@ public class RuneCraftEditor : MonoBehaviour {
         _selection.Add(placementId);
         CommitBoard();
         return true;
+    }
+
+    public bool CanAddGlyph(string glyphId, HexCoord anchor, int rotation) {
+        return _boardService.CanPlaceGlyph(draft.board, glyphId, anchor, rotation);
     }
 
     public bool TryPasteGlyphs(IReadOnlyList<RuneGlyphPlacementInput> glyphsToPlace) {
@@ -218,6 +230,12 @@ public class RuneCraftEditor : MonoBehaviour {
 
     public bool ValidateGraph() {
         return !_boardService.HasCycle(draft.board);
+    }
+
+    /** Собирает сохраненное заклинание, не открывая его на поле */
+    public bool TryBuildDraft(RuneSpellDraft other, out SpellDefinition spell, out string error) {
+        return _spellCompiler.TryCompile(other, out spell, out error) &&
+               RuneSpellCompiler.TryToPayload(other, out _, out error);
     }
 
     public bool TryBuildSpell(out SpellDefinition spell, out string error, out string failedPlacementId) {

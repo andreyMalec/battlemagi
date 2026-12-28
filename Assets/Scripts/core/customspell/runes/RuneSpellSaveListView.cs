@@ -10,7 +10,12 @@ public class RuneSpellSaveListView : MonoBehaviour {
 
     private readonly List<RuneSpellSaveItemView> _items = new List<RuneSpellSaveItemView>();
 
-    public void Bind(IReadOnlyList<RuneSpellSaveInfo> saves, Action<string> onOpen, Action<string, bool> onLoadoutSelectChanged) {
+    public void Bind(
+        IReadOnlyList<RuneSpellSaveInfo> saves,
+        Action<string> onOpen,
+        Action<string, bool> onLoadoutSelectChanged,
+        Action<string> onDelete = null
+    ) {
         for (var i = 0; i < _items.Count; i++) {
             if (_items[i] != null)
                 Destroy(_items[i].gameObject);
@@ -26,7 +31,7 @@ public class RuneSpellSaveListView : MonoBehaviour {
 
         for (var i = 0; i < saves.Count; i++) {
             var item = Instantiate(itemPrefab, itemsRoot);
-            item.Bind(saves[i], onOpen, onLoadoutSelectChanged);
+            item.Bind(saves[i], onOpen, onLoadoutSelectChanged, onDelete);
             _items.Add(item);
         }
     }

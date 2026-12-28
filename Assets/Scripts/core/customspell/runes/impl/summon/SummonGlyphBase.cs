@@ -27,13 +27,13 @@ public abstract class SummonGlyphBase : RuneGlyphDefinition {
 
     public override bool Apply(RuneGlyphContext ctx) {
         if (ctx.nestedSpell == null) {
-            ctx.AddError($"{glyphId} requires a spell linked to its input.");
+            ctx.AddError(R.Rune("error.needsInput", RuneText.Name(this)));
             return false;
         }
 
         if (ctx.nestedSpell.coreType == CoreType.Self) {
             // Баффы ложатся на заклинателя, а у призванного существа они ни на что не влияют
-            ctx.AddError($"{glyphId} can't cast self spells.");
+            ctx.AddError(R.Rune("error.noSelfInput", RuneText.Name(this)));
             return false;
         }
 

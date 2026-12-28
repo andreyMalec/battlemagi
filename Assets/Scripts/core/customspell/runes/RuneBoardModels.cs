@@ -133,6 +133,15 @@ public class RuneSpellDraft {
     public RuneBoardData board = new RuneBoardData();
     public string updatedAtUtc;
 
+    /** То же ли это заклинание. Порядок рун и их внутренние id значения не имеют */
+    public bool HasSameContent(RuneSpellDraft other) {
+        return (name ?? string.Empty).Trim() == (other.name ?? string.Empty).Trim() &&
+               (words ?? string.Empty).Trim() == (other.words ?? string.Empty).Trim() &&
+               board.glyphs.Count == other.board.glyphs.Count &&
+               board.glyphs.TrueForAll(glyph => other.board.glyphs.Exists(it =>
+                   it.glyphId == glyph.glyphId && it.anchor.Equals(glyph.anchor) && it.rotation == glyph.rotation));
+    }
+
     public string[] SplitWords() {
         return (words ?? string.Empty).Split(",").Map(s => s.Trim()).Where(s => !string.IsNullOrEmpty(s)).ToArray();
     }

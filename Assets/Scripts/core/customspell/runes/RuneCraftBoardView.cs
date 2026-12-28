@@ -3,103 +3,209 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
+/** Что нарисовать на поле */
+public class RuneBoardRenderState {
+    public IReadOnlyList<RunePlacedGlyph> placed;
+    public IReadOnlyDictionary<string, RuneGlyphDefinition> glyphById;
+    public Dictionary<HexCoord, string> occupied = new Dictionary<HexCoord, string>();
+    public HashSet<string> selected = new HashSet<string>();
+    /** Руны, выход которых ведет в соседнюю */
+    public HashSet<string> joined = new HashSet<string>();
+    /** Руны, которые не попадут в заклинание */
+    public HashSet<string> unlinked = new HashSet<string>();
+    public string errorPlacementId = string.Empty;
+}
+
+/** Силуэт руны до установки */
+public class RuneGhost {
+    public RuneGlyphDefinition glyph;
+    public HexCoord anchor;
+    public int rotation;
+    public bool canPlace;
+}
+
 public class RuneCraftBoardView : MonoBehaviour {
     [SerializeField] private RectTransform cellsRoot;
     [SerializeField] private RuneHexCellButton cellPrefab;
-    [SerializeField] private float cellSize = 28f;
-    [SerializeField] private Color emptyColor = new Color(0.12f, 0.12f, 0.12f, 0.75f);
-    [SerializeField] private List<RuneGlyphColor> glyphTypeColors = new List<RuneGlyphColor>();
-    [SerializeField] private Color glyphBorderColor = new Color(0.08f, 0.08f, 0.14f, 1f);
-    [SerializeField] private Color selectedBorderColor = new Color(1f, 0.95f, 0.55f, 1f);
-    [SerializeField] private Color errorColor = new Color(1f, 0.22f, 0.2f, 1f);
-    [SerializeField] private Color outputMarkerColor = new Color(1f, 1f, 1f, 0.95f);
-    [SerializeField] private Sprite outputIconSprite;
+    [SerializeField] private float cellSize = 31f;
+    [SerializeField] private RuneUiTheme theme;
     [SerializeField] private Sprite outputTriangleSprite;
 
     private readonly Dictionary<HexCoord, RuneHexCellButton> _cells = new Dictionary<HexCoord, RuneHexCellButton>();
+    private Canvas _canvas;
 
     public event Action<HexCoord, PointerEventData> CellClicked;
-    public event Action<HexCoord, PointerEventData> CellPointerDown;
     public event Action<HexCoord, PointerEventData> CellDragStarted;
     public event Action<HexCoord, PointerEventData> CellDragged;
     public event Action<HexCoord, PointerEventData> CellDragEnded;
 
     public void BuildGrid(int radius) {
         ClearGrid();
+        // Клетки, контуры и значки лежат тремя слоями: иначе соседняя клетка закрывает контур и стрелку на стыке
+        var cells = CreateLayer("Cells");
+        var contours = CreateLayer("Contours");
+        var marks = CreateLayer("Marks");
         for (var q = -radius; q <= radius; q++) {
             var minR = Math.Max(-radius, -q - radius);
             var maxR = Math.Min(radius, -q + radius);
             for (var r = minR; r <= maxR; r++) {
                 var coord = new HexCoord(q, r);
-                var cell = Instantiate(cellPrefab, cellsRoot);
-                cell.Setup(coord, HandleCellClick, HandleCellPointerDown, HandleCellDragStart, HandleCellDrag,
-                    HandleCellDragEnd);
-                var pos = AxialToUi(coord, cellSize);
-                ((RectTransform)cell.transform).anchoredPosition = pos;
-                cell.SetColor(emptyColor);
+                var cell = Instantiate(cellPrefab, cells);
+                cell.Setup(coord, HandleCellClick, null, HandleCellDragStart, HandleCellDrag, HandleCellDragEnd);
+                cell.SetRadius(cellSize);
+                ((RectTransform)cell.transform).anchoredPosition = RuneGlyphRenderUtils.ToPlane(coord) * cellSize;
+                cell.DetachLayers(contours, marks);
+                cell.SetColor(theme.emptyCell);
                 _cells[coord] = cell;
             }
         }
     }
 
-    public void Render(
-        Dictionary<HexCoord, string> occupiedToPlacement,
-        HashSet<string> selectedPlacements,
-        Dictionary<HexCoord, int> outputByCell,
-        List<RunePlacedGlyph> placed,
-        Dictionary<string, RuneGlyphDefinition> glyphById,
-        string errorPlacementId
-    ) {
+    /** Клетка под точкой экрана. false, если точка мимо поля */
+    public bool TryGetCell(Vector2 screenPoint, out HexCoord coord) {
+        coord = new HexCoord(0, 0);
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(cellsRoot, screenPoint, GetEventCamera(), out var point))
+            return false;
+
+        coord = RuneGlyphRenderUtils.FromPlane((point - cellsRoot.rect.center) / cellSize);
+        return _cells.ContainsKey(coord);
+    }
+
+    public void MoveToScreenPoint(RectTransform target, Vector2 screenPoint) {
+        if (RectTransformUtility.ScreenPointToWorldPointInRectangle(cellsRoot, screenPoint, GetEventCamera(), out var point))
+            target.position = point;
+    }
+
+    public void Render(RuneBoardRenderState state, RuneGhost ghost) {
         foreach (var pair in _cells) {
-            var fill = emptyColor;
-            var isOutput = false;
-            var outputSide = 0;
-
-            if (occupiedToPlacement.TryGetValue(pair.Key, out var placementId)) {
-                var selected = selectedPlacements.Contains(placementId);
-                var placedGlyph = placed.Find(it => it.placementId == placementId);
-                fill = glyphById.TryGetValue(placedGlyph.glyphId, out var glyphDef) ? glyphTypeColors.Find(it => glyphDef.glyphType == it.type).color : Color.black;
-                var border = selected ? selectedBorderColor : glyphBorderColor;
-                if (placementId == errorPlacementId) {
-                    // Контур выделения важнее, поэтому руна с ошибкой краснеет и целиком
-                    fill = Color.Lerp(fill, errorColor, 0.55f);
-                    if (!selected)
-                        border = errorColor;
-                }
-
-                var contourMask = RuneGlyphRenderUtils.BuildContourMask(pair.Key, placementId, occupiedToPlacement);
-
-                if (outputByCell.TryGetValue(pair.Key, out outputSide)) {
-                    isOutput = true;
-                }
-                pair.Value.SetContour(border, contourMask, selected);
-            } else {
-                pair.Value.SetContour(glyphBorderColor, null, false);
+            var cell = pair.Value;
+            cell.SetIcon(null, string.Empty, Color.white);
+            cell.SetOutputMarker(false, 0, Color.white, null);
+            if (!state.occupied.ContainsKey(pair.Key)) {
+                cell.SetColor(theme.emptyCell);
+                cell.SetContour(theme.glyphBorder, null, false);
             }
-
-            pair.Value.SetColor(fill);
-            pair.Value.SetOutputMarker(isOutput, outputSide, outputMarkerColor, outputIconSprite, outputTriangleSprite);
         }
+
+        for (var i = 0; i < state.placed.Count; i++) {
+            if (state.glyphById.TryGetValue(state.placed[i].glyphId, out var glyph))
+                RenderGlyph(state, state.placed[i], glyph);
+        }
+
+        if (ghost != null)
+            RenderGhost(ghost);
+    }
+
+    private void RenderGlyph(RuneBoardRenderState state, RunePlacedGlyph placed, RuneGlyphDefinition glyph) {
+        var selected = state.selected.Contains(placed.placementId);
+        var unlinked = state.unlinked.Contains(placed.placementId);
+        var fill = theme.GetColor(glyph);
+        var border = theme.glyphBorder;
+        var opacity = 1f;
+        if (unlinked) {
+            fill = Color.Lerp(theme.emptyCell, fill, theme.unlinkedOpacity);
+            border = theme.warning;
+            opacity = theme.unlinkedOpacity;
+        }
+
+        if (placed.placementId == state.errorPlacementId) {
+            // Контур выделения важнее, поэтому руна с ошибкой краснеет и целиком
+            fill = Color.Lerp(fill, theme.error, 0.55f);
+            border = theme.error;
+        }
+
+        if (selected)
+            border = theme.selected;
+
+        var cells = RuneGlyphRenderUtils.GetCells(glyph, placed.anchor, placed.rotation);
+        for (var i = 0; i < cells.Count; i++) {
+            if (!_cells.TryGetValue(cells[i], out var cell))
+                continue;
+            var mask = RuneGlyphRenderUtils.BuildContourMask(cells[i], placed.placementId, state.occupied);
+            cell.SetColor(fill);
+            cell.SetContour(border, mask, selected, unlinked && !selected);
+        }
+
+        var joined = state.joined.Contains(placed.placementId);
+        RenderMarks(glyph, cells, placed.anchor, placed.rotation, joined ? theme.joint : theme.freeOutput, joined, opacity);
+    }
+
+    private void RenderGhost(RuneGhost ghost) {
+        var cells = RuneGlyphRenderUtils.GetCells(ghost.glyph, ghost.anchor, ghost.rotation);
+        var shape = new HashSet<HexCoord>(cells);
+        var border = ghost.canPlace ? theme.selected : theme.error;
+        var fill = Color.Lerp(theme.emptyCell, ghost.canPlace ? theme.GetColor(ghost.glyph) : theme.error, theme.ghostOpacity);
+        for (var i = 0; i < cells.Count; i++) {
+            // Часть силуэта может торчать за краем поля
+            if (!_cells.TryGetValue(cells[i], out var cell))
+                continue;
+            cell.SetColor(fill);
+            cell.SetContour(border, RuneGlyphRenderUtils.BuildContourMask(cells[i], shape), true);
+            cell.SetIcon(null, string.Empty, Color.white);
+            cell.SetOutputMarker(false, 0, Color.white, null);
+        }
+
+        RenderMarks(ghost.glyph, cells, ghost.anchor, ghost.rotation, Color.white, false, 1f);
+    }
+
+    private void RenderMarks(
+        RuneGlyphDefinition glyph,
+        List<HexCoord> cells,
+        HexCoord anchor,
+        int rotation,
+        Color outputColor,
+        bool joined,
+        float opacity
+    ) {
+        if (cells.Count == 0)
+            return;
+
+        if (_cells.TryGetValue(cells[0], out var outputCell)) {
+            var side = RuneGlyphRenderUtils.GetOutputSide(glyph, rotation);
+            outputColor.a *= opacity;
+            outputCell.SetOutputMarker(true, side, outputColor, outputTriangleSprite, joined);
+        }
+
+        var center = anchor + HexCoord.Rotate(RuneGlyphRenderUtils.GetCenterCell(glyph), rotation);
+        if (_cells.TryGetValue(center, out var iconCell))
+            iconCell.SetIcon(glyph.icon, RuneText.Letters(glyph), new Color(1f, 1f, 1f, opacity));
     }
 
     private void HandleCellClick(RuneHexCellButton cell, PointerEventData eventData) {
-        CellClicked?.Invoke(cell.coord, eventData);
-    }
-
-    private void HandleCellPointerDown(RuneHexCellButton cell, PointerEventData eventData) {
-        CellPointerDown?.Invoke(cell.coord, eventData);
+        CellClicked?.Invoke(CellAt(eventData.position, cell), eventData);
     }
 
     private void HandleCellDragStart(RuneHexCellButton cell, PointerEventData eventData) {
-        CellDragStarted?.Invoke(cell.coord, eventData);
+        // Перетаскивание начинается не сразу, курсор уже мог уйти на соседнюю клетку
+        CellDragStarted?.Invoke(CellAt(eventData.pressPosition, cell), eventData);
     }
 
     private void HandleCellDrag(RuneHexCellButton cell, PointerEventData eventData) {
-        CellDragged?.Invoke(cell.coord, eventData);
+        CellDragged?.Invoke(CellAt(eventData.position, cell), eventData);
     }
 
     private void HandleCellDragEnd(RuneHexCellButton cell, PointerEventData eventData) {
-        CellDragEnded?.Invoke(cell.coord, eventData);
+        CellDragEnded?.Invoke(CellAt(eventData.position, cell), eventData);
+    }
+
+    /** Картинки соседних клеток перекрываются углами, поэтому клетку точнее искать по координатам */
+    private HexCoord CellAt(Vector2 screenPoint, RuneHexCellButton fallback) {
+        return TryGetCell(screenPoint, out var coord) ? coord : fallback.coord;
+    }
+
+    private Camera GetEventCamera() {
+        if (_canvas == null)
+            _canvas = GetComponentInParent<Canvas>().rootCanvas;
+        return _canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : _canvas.worldCamera;
+    }
+
+    private RectTransform CreateLayer(string layerName) {
+        var layer = (RectTransform)new GameObject(layerName, typeof(RectTransform)).transform;
+        layer.SetParent(cellsRoot, false);
+        layer.anchorMin = Vector2.zero;
+        layer.anchorMax = Vector2.one;
+        layer.sizeDelta = Vector2.zero;
+        return layer;
     }
 
     private void ClearGrid() {
@@ -108,16 +214,4 @@ public class RuneCraftBoardView : MonoBehaviour {
             Destroy(cellsRoot.GetChild(i).gameObject);
         }
     }
-
-    private static Vector2 AxialToUi(HexCoord coord, float size) {
-        var x = size * (Mathf.Sqrt(3f) * coord.q + Mathf.Sqrt(3f) * 0.5f * coord.r);
-        var y = size * (1.5f * coord.r);
-        return new Vector2(x, y);
-    }
-}
-
-[Serializable]
-public struct RuneGlyphColor {
-    public RuneGlyphType type;
-    public Color color;
 }

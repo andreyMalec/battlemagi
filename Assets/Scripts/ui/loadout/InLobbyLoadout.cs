@@ -20,8 +20,9 @@ public class InLobbyLoadout : MonoBehaviour {
     private const int MaxSelectedSavedSpells = PlayerManager.MaxRuneSpells;
 
     private State _state;
-    // Ответ на действие игрока. Виден, пока игрок не отправит набор или не откроет окно заново
+    // Почему набор не ушел. Виден, пока отправка не удастся
     private string _message = string.Empty;
+    private bool _autoSubmitted;
 
     private enum State {
         Hidden,
@@ -54,6 +55,7 @@ public class InLobbyLoadout : MonoBehaviour {
 
     private void OnEnable() {
         RefreshSavedSpells();
+        _autoSubmitted = false;
     }
 
     private void OnBackClick() {
@@ -78,7 +80,19 @@ public class InLobbyLoadout : MonoBehaviour {
     }
 
     private void FixedUpdate() {
+        SubmitOnJoin();
         UpdateSpellLoadoutStatus();
+    }
+
+    /** Набор уже выбран в редакторе рун, поэтому в новом лобби он отправляется сам */
+    private void SubmitOnJoin() {
+        if (_autoSubmitted || !Ctx.TryGetPlayerData(Ctx.LocalClientId, out var data))
+            return;
+
+        _autoSubmitted = true;
+        if ((SpellLoadoutApprovalState)data.SpellLoadoutState == SpellLoadoutApprovalState.None &&
+            _localStorage.ListLoadout().Count > 0)
+            SubmitSpellLoadout();
     }
 
     private void ShowMessage(string text) {
@@ -87,24 +101,14 @@ public class InLobbyLoadout : MonoBehaviour {
     }
 
     private void OpenLoadout() {
-        _message = string.Empty;
         _state = State.Loadout;
         stateLoadout.SetActive(true);
     }
 
     private void SubmitSpellLoadout() {
-        var saves = _localStorage.List();
-        var selected = new List<RuneSpellSaveInfo>(MaxSelectedSavedSpells);
-        for (var i = 0; i < saves.Count; i++) {
-            if (!saves[i].IsSelectedForLoadout)
-                continue;
-            selected.Add(saves[i]);
-            if (selected.Count == MaxSelectedSavedSpells)
-                break;
-        }
-
+        var selected = _localStorage.ListLoadout();
         if (selected.Count == 0) {
-            ShowMessage("Select at least one saved draft");
+            ShowMessage(R.Rune("lobby.nothingSelected"));
             return;
         }
 
@@ -122,7 +126,7 @@ public class InLobbyLoadout : MonoBehaviour {
         }
 
         if (errors.Count > 0) {
-            ShowMessage("Loadout not sent\n" + string.Join("\n", errors));
+            ShowMessage(R.Rune("lobby.notSent") + "\n" + string.Join("\n", errors));
             return;
         }
 
@@ -131,39 +135,16 @@ public class InLobbyLoadout : MonoBehaviour {
         Ctx.Players.RequestRuneSpellLoadoutServerRpc(payloads[0], payloads[1], payloads[2], selected.Count);
     }
 
+    /** Изменение сразу уходит на сервер, кнопка отправки нужна только для повтора */
     private void HandleSavedSpellLoadoutToggle(string fileName, bool isSelectedForLoadout) {
-        var saves = _localStorage.List();
-        if (isSelectedForLoadout) {
-            var selectedCount = 0;
-            for (var i = 0; i < saves.Count; i++) {
-                if (saves[i].IsSelectedForLoadout)
-                    selectedCount++;
-            }
-
-            var alreadySelected = false;
-            for (var i = 0; i < saves.Count; i++) {
-                if (saves[i].FileName == fileName) {
-                    alreadySelected = saves[i].IsSelectedForLoadout;
-                    break;
-                }
-            }
-
-            if (!alreadySelected && selectedCount >= MaxSelectedSavedSpells) {
-                ShowMessage($"Loadout: max {MaxSelectedSavedSpells} saved spells");
-                RefreshSavedSpells();
-                return;
-            }
-        }
-
         if (!_localStorage.SetSelectedForLoadout(fileName, isSelectedForLoadout, out var error)) {
-            ShowMessage("Loadout save toggle failed: " + error);
+            ShowMessage(error);
             RefreshSavedSpells();
             return;
         }
 
-        ShowMessage((isSelectedForLoadout ? "Saved spell selected" : "Saved spell unselected") +
-                    ". Press Apply to send the loadout");
         RefreshSavedSpells();
+        SubmitSpellLoadout();
     }
 
     private void UpdateSpellLoadoutStatus() {
@@ -173,23 +154,23 @@ public class InLobbyLoadout : MonoBehaviour {
         }
 
         if (!Ctx.TryGetPlayerData(Ctx.LocalClientId, out var data)) {
-            spellLoadoutStatus.text = "Loadout: no player";
+            spellLoadoutStatus.text = R.Rune("lobby.noPlayer");
             return;
         }
 
         var state = (SpellLoadoutApprovalState)data.SpellLoadoutState;
         switch (state) {
             case SpellLoadoutApprovalState.Pending:
-                spellLoadoutStatus.text = "Loadout: pending";
+                spellLoadoutStatus.text = R.Rune("lobby.pending");
                 break;
             case SpellLoadoutApprovalState.Approved:
-                spellLoadoutStatus.text = "Loadout: approved";
+                spellLoadoutStatus.text = R.Rune("lobby.approved");
                 break;
             case SpellLoadoutApprovalState.Rejected:
-                spellLoadoutStatus.text = "Loadout: rejected\n" + Ctx.Players.RuneSpellsError;
+                spellLoadoutStatus.text = R.Rune("lobby.rejected") + "\n" + Ctx.Players.RuneSpellsError;
                 break;
             default:
-                spellLoadoutStatus.text = "Loadout: not submitted";
+                spellLoadoutStatus.text = R.Rune("lobby.notSubmitted");
                 break;
         }
     }

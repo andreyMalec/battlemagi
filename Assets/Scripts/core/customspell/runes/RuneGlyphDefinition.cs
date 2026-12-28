@@ -5,7 +5,12 @@ using UnityEngine;
 public abstract class RuneGlyphDefinition : ScriptableObject {
     public string glyphId;
     public bool enabled = true;
+    [Tooltip("Запасное имя. На экране видно имя из таблицы Runes, ключ rune.name.<glyphId>")]
     public string displayName;
+    [Tooltip("Белый рисунок на прозрачном фоне. Пока его нет, видны первые буквы имени")]
+    public Sprite icon;
+    [Tooltip("Свой цвет руны. Если он прозрачный, берется цвет типа из RuneUiTheme")]
+    public Color color = Color.clear;
     public RuneGlyphType glyphType;
     [Range(0, 5)] public int outputSide;
     [Min(0f)] public float baseCost = 1f;

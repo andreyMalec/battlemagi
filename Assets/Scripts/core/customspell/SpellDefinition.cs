@@ -50,6 +50,9 @@ public class SpellDefinition : ScriptableObject, IValidate {
     [Header("Self")]
     [Expandable] [ShowIf("_typeSelf")] public SelfDefinition self;
 
+    /** Руны этого заклинания, ядро первым. Есть только у собранного из рун, нужны экрану редактора */
+    [System.NonSerialized] public List<RuneGlyphDefinition> glyphs;
+
     private bool _typeProjectile = false;
     private bool _typeZone = false;
     private bool _typeBeam = false;
