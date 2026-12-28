@@ -401,11 +401,11 @@ public class SpellCasterPlayer : SpellCaster {
 
     /**
      * Каст по команде тестового сценария: тот же путь, что и у ручного каста, но без ввода игрока.
-     * Заряжаемое заклинание отпускается на полном заряде
+     * Заряжаемое заклинание отпускается на полном заряде. target - цель наводки, только для ботов
      */
-    public bool CastScripted(SpellDefinition spell) {
+    public bool CastScripted(SpellDefinition spell, ITarget target = null) {
         if (!isHuman) {
-            var result = TryCastEchoBot(spell) ? BotCastResult.EchoUsed : TryCastBot(spell, null);
+            var result = TryCastEchoBot(spell, target) ? BotCastResult.EchoUsed : TryCastBot(spell, target);
             return result is not (BotCastResult.AlreadyCasting or BotCastResult.NoResource);
         }
 

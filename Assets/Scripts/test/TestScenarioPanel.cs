@@ -71,7 +71,7 @@ public class TestScenarioPanel : MonoBehaviour {
         if (!_runner.IsSpawned) return;
 
         GUI.matrix = Matrix4x4.Scale(new Vector3(Scale, Scale, 1f));
-        _wrap ??= new GUIStyle(GUI.skin.label) { wordWrap = true };
+        _wrap ??= new GUIStyle(GUI.skin.label) { wordWrap = true, richText = true };
 
         if (!IsOpen) {
             GUI.Label(new Rect(20f, 20f, 700f, 30f),
@@ -152,6 +152,9 @@ public class TestScenarioPanel : MonoBehaviour {
     }
 
     private void DrawScenarios() {
+        if (GUILayout.Button("Запустить все"))
+            _runner.RunAllRpc();
+
         for (var i = 0; i < _runner.Scenarios.Count; i++) {
             var scenario = _runner.Scenarios[i];
             if (GUILayout.Button(scenario.title)) {
@@ -159,8 +162,15 @@ public class TestScenarioPanel : MonoBehaviour {
                 _runner.RunScenarioRpc(i);
             }
 
-            GUILayout.Label(scenario.description, _wrap);
+            GUILayout.Label(DescribeResult(i) + scenario.description, _wrap);
         }
+    }
+
+    private string DescribeResult(int index) {
+        if (!_runner.Results.TryGetValue(index, out var failures)) return "";
+        return failures == 0
+            ? "<color=#70ff70>Пройден.</color> "
+            : $"<color=#ff7070>Ошибок: {failures}.</color> ";
     }
 
     private void DrawSpells() {

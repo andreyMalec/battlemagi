@@ -88,6 +88,21 @@ public class FirstPersonLook : NetworkBehaviour {
             _frameVelocity = Vector2.zero;
     }
 
+    /** Поворачивает взгляд владельца на точку */
+    public void LookAt(Vector3 point) {
+        if (!IsOwner) return;
+
+        var direction = point - firstPersonCamera.position;
+        var planar = new Vector2(direction.x, direction.z).magnitude;
+        if (planar < 0.01f) return;
+
+        var yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
+        var pitch = Mathf.Atan2(direction.y, planar) * Mathf.Rad2Deg;
+        _currentRotation = new Vector2(yaw, Mathf.Clamp(pitch, lookSettings.yMin, lookSettings.yMax));
+        ApplyLocalRotation();
+        SyncRotation();
+    }
+
     public void ApplyInitialRotation(Quaternion worldRotation) {
         // worldRotation содержит "куда смотреть"
         // Берём yaw из Y и pitch = 0 (или можно рассчитать из камеры)

@@ -39,8 +39,70 @@ public enum TestAction {
     Kill = 8,
     ClearEffects = 9,
 
-    /** Ничего не делает, выводит note в лог панели */
-    Note = 10
+    /** Ничего не делает: выводит note и выполняет проверки шага */
+    Note = 10,
+
+    /** Сдвигает target вправо на value метров */
+    Move = 11
+}
+
+/**
+ * Проверки сравнивают состояние на сервере с состоянием перед шагом.
+ * Одни ждут события до конца окна шага, другие (см. TestCheck.MustHold) должны выполняться все окно
+ */
+public enum TestCheckKind {
+    /** HP упало хотя бы на value */
+    HealthDropped = 0,
+
+    /** HP упало не больше чем на value */
+    HealthDropAtMost = 1,
+
+    /** HP не меньше value процентов */
+    HealthAtLeast = 2,
+    ArmorDropped = 3,
+    ManaDropped = 4,
+
+    /** Мана не тратилась */
+    ManaKept = 5,
+    PrimalManaAtLeast = 6,
+
+    HasEffect = 10,
+    NoEffect = 11,
+    Frozen = 12,
+    NotFrozen = 13,
+    Rooted = 14,
+    NotRooted = 15,
+
+    /** Скорость стала ниже, чем до шага */
+    Slowed = 16,
+    ChillAtLeast = 17,
+    DarknessAtLeast = 18,
+    DarknessAtMost = 19,
+
+    Dead = 20,
+    Alive = 21,
+
+    /** Участник приблизился ко второму хотя бы на value метров */
+    MovedCloser = 30,
+    MovedAway = 31,
+
+    /** Каст должен быть отклонен. Без этой проверки отклоненный каст - ошибка */
+    CastRejected = 40,
+
+    /** На сервере появилось заклинание spell этого участника */
+    SpellSpawned = 41
+}
+
+[Serializable]
+public class TestCheck {
+    public TestCheckKind kind;
+    public TestRole role;
+    public float value;
+    public StatusEffectData effect;
+    public SpellDefinition spell;
+
+    public bool MustHold => kind is TestCheckKind.HealthDropAtMost or TestCheckKind.ManaKept or TestCheckKind.NoEffect
+        or TestCheckKind.NotFrozen or TestCheckKind.NotRooted or TestCheckKind.DarknessAtMost or TestCheckKind.Alive;
 }
 
 [Serializable]
@@ -56,6 +118,11 @@ public class TestStep {
 
     [Tooltip("Что должно быть видно после шага, выводится в лог панели")]
     public string note;
+
+    [Tooltip("Сколько секунд ждать выполнения проверок")] [Min(0f)]
+    public float window;
+
+    public List<TestCheck> checks = new();
 }
 
 [CreateAssetMenu(fileName = "New Scenario", menuName = "Game/Test Scenario")]
@@ -65,6 +132,9 @@ public class TestScenario : ScriptableObject {
 
     [Tooltip("Расстояние между участниками, м")] [Range(2f, 50f)]
     public float distance = 10f;
+
+    [Tooltip("Участники не умирают, пока идет сценарий")]
+    public bool immortal = true;
 
     public List<TestStep> steps = new();
 }

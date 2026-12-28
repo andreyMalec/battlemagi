@@ -13,8 +13,9 @@ MonoBehaviour:
   m_Name: 14 Pull
   m_EditorClassIdentifier: Assembly-CSharp::TestScenario
   title: "\u041f\u0440\u0438\u0442\u044f\u0433\u0438\u0432\u0430\u043d\u0438\u0435"
-  description: "Magic Hand \u043e\u0442 A \u043f\u0440\u0438\u0442\u044f\u0433\u0438\u0432\u0430\u0435\u0442 B, \u0437\u0430\u0442\u0435\u043c B \u0431\u044c\u0435\u0442 Ice Spear \u0432 \u043e\u0442\u0432\u0435\u0442."
+  description: "Magic Hand \u043e\u0442 A \u043f\u0440\u0438\u0442\u044f\u0433\u0438\u0432\u0430\u0435\u0442 B."
   distance: 15
+  immortal: 1
   steps:
   - delay: 1
     action: 7
@@ -23,10 +24,15 @@ MonoBehaviour:
     effect: {fileID: 0}
     spell: {fileID: 11400000, guid: f086498726ec0464d98d8e367ff3594f, type: 2}
     note: "B \u043b\u0435\u0442\u0438\u0442 \u043a A \u043f\u043b\u0430\u0432\u043d\u043e \u0443 \u043e\u0431\u043e\u0438\u0445 \u0438\u0433\u0440\u043e\u043a\u043e\u0432"
-  - delay: 3
-    action: 7
-    target: 1
-    value: 0
-    effect: {fileID: 0}
-    spell: {fileID: 11400000, guid: 5aff4380d2e5386449980e021fef36bc, type: 2}
-    note: "A \u043e\u0442\u0431\u0440\u043e\u0448\u0435\u043d \u0438 \u0437\u0430\u043c\u0435\u0440\u0437\u0430\u0435\u0442"
+    window: 5
+    checks:
+    - kind: 4
+      role: 0
+      value: 10
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+    - kind: 30
+      role: 1
+      value: 5
+      effect: {fileID: 0}
+      spell: {fileID: 0}

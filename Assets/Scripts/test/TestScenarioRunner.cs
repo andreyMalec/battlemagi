@@ -13,7 +13,8 @@ using UnityEngine;
 public class TestScenarioRunner : NetworkBehaviour {
     private const float RespawnTimeout = 10f;
     private const float StatePublishInterval = 0.2f;
-    private const int MaxLogLines = 12;
+    private const int MaxLogLines = 14;
+    private const float AimTime = 0.4f;
     private const string DamageSource = "Test";
 
     public static TestScenarioRunner Instance { get; private set; }
@@ -34,11 +35,23 @@ public class TestScenarioRunner : NetworkBehaviour {
     public IReadOnlyList<TestScenario> Scenarios => scenarios;
     public IReadOnlyList<StatusEffectData> Effects => effects;
     public IReadOnlyList<string> LogLines => _log;
+
+    /** Количество ошибок в последнем запуске сценария по его индексу */
+    public IReadOnlyDictionary<int, int> Results => _results;
+
     public string StateA => _stateA.Value.ToString();
     public string StateB => _stateB.Value.ToString();
 
     private readonly List<string> _log = new();
     private readonly StringBuilder _stateBuilder = new();
+    private readonly Dictionary<int, int> _results = new();
+
+    // Состояние запущенного сценария, только на сервере
+    private readonly bool?[] _castStarted = new bool?[2];
+    private readonly bool[] _rejectExpected = new bool[2];
+    private bool _scenarioActive;
+    private int _failures;
+    private (bool immortal, bool infiniteMana, bool botsPassive) _savedFlags;
     private Coroutine _running;
     private float _publishTimer;
 
@@ -79,7 +92,12 @@ public class TestScenarioRunner : NetworkBehaviour {
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void RunScenarioRpc(int index) {
         if (index < 0 || index >= scenarios.Length) return;
-        Restart(RunScenario(scenarios[index]));
+        Restart(RunScenario(index));
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void RunAllRpc() {
+        Restart(RunAll());
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
@@ -89,7 +107,7 @@ public class TestScenarioRunner : NetworkBehaviour {
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void CastRpc(string spellName, TestRole role) {
-        Cast(role, DefaultSpells.Resolve(spellName));
+        Cast(role, DefaultSpells.Resolve(spellName), false);
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
@@ -117,30 +135,252 @@ public class TestScenarioRunner : NetworkBehaviour {
 
     private void Restart(IEnumerator routine) {
         if (_running != null) StopCoroutine(_running);
+        EndScenario();
         _running = StartCoroutine(routine);
     }
 
-    private IEnumerator RunScenario(TestScenario scenario) {
-        yield return ResetArena(scenario.distance);
-        Log($"▶ {scenario.title}");
-
-        foreach (var step in scenario.steps) {
-            if (step.delay > 0f)
-                yield return new WaitForSeconds(step.delay);
-            Execute(step);
-            if (!string.IsNullOrWhiteSpace(step.note))
-                Log(step.note);
+    private IEnumerator RunAll() {
+        var failed = 0;
+        for (var i = 0; i < scenarios.Length; i++) {
+            yield return RunScenario(i);
+            if (_failures > 0) failed++;
         }
 
-        Log($"■ {scenario.title}");
+        LogResult(failed == 0, $"ВСЕ СЦЕНАРИИ: пройдено {scenarios.Length - failed} из {scenarios.Length}");
     }
+
+    private IEnumerator RunScenario(int index) {
+        var scenario = scenarios[index];
+        BeginScenario(scenario);
+        Log($"Начало: {scenario.title}");
+        yield return ResetArena(scenario.distance);
+
+        if (CheckParticipants()) {
+            foreach (var step in scenario.steps) {
+                if (step.delay > 0f)
+                    yield return new WaitForSeconds(step.delay);
+                if (!string.IsNullOrWhiteSpace(step.note))
+                    Log(step.note);
+                yield return RunStep(step);
+            }
+        }
+
+        var failures = _failures;
+        EndScenario();
+        LogResult(failures == 0, failures == 0 ? $"ПРОЙДЕН: {scenario.title}" : $"{scenario.title}, ошибок: {failures}");
+        ResultRpc(index, failures);
+    }
+
+    private void BeginScenario(TestScenario scenario) {
+        _savedFlags = (Immortal.Value, InfiniteMana.Value, BotsPassive.Value);
+        _scenarioActive = true;
+        _failures = 0;
+        // Ручные настройки панели исказили бы результаты проверок
+        Immortal.Value = scenario.immortal;
+        InfiniteMana.Value = false;
+        BotsPassive.Value = true;
+    }
+
+    private void EndScenario() {
+        if (!_scenarioActive) return;
+        _scenarioActive = false;
+        // У бессмертного могло остаться 0 HP, без восстановления он погибнет сразу после снятия флага
+        foreach (var participant in FindParticipants())
+            Restore(participant);
+        Immortal.Value = _savedFlags.immortal;
+        InfiniteMana.Value = _savedFlags.infiniteMana;
+        BotsPassive.Value = _savedFlags.botsPassive;
+    }
+
+    private bool CheckParticipants() {
+        if (!TryGetAlive(TestRole.A, out var a) || !TryGetAlive(TestRole.B, out var b))
+            return false;
+        if (Ctx.AreEnemies(IdOf(a), IdOf(b)))
+            return true;
+        Fail("участники - союзники, выберите режим «каждый за себя»");
+        return false;
+    }
+
+    private IEnumerator RunStep(TestStep step) {
+        var before = new[] { Capture(TestRole.A), Capture(TestRole.B) };
+        var role = (int)step.target;
+        _castStarted[role] = null;
+        _rejectExpected[role] = step.checks.Exists(it => it.kind == TestCheckKind.CastRejected);
+        Execute(step);
+        yield return Verify(step, before);
+    }
+
+    private IEnumerator Verify(TestStep step, Snapshot[] before) {
+        var pending = new List<TestCheck>(step.checks);
+        var elapsed = 0f;
+        while (pending.Count > 0) {
+            for (var i = pending.Count - 1; i >= 0; i--) {
+                var check = pending[i];
+                var met = IsMet(check, before[(int)check.role]);
+                if (met == check.MustHold) continue;
+                pending.RemoveAt(i);
+                Report(check, met, before[(int)check.role]);
+            }
+
+            if (elapsed >= step.window) break;
+            yield return null;
+            elapsed += Time.deltaTime;
+        }
+
+        // Остались либо не дождавшиеся события, либо выполнявшиеся все окно
+        foreach (var check in pending)
+            Report(check, check.MustHold, before[(int)check.role]);
+    }
+
+    // endregion
+
+    // region Проверки
+
+    private struct Snapshot {
+        public GameObject participant;
+        public GameObject other;
+        public float health;
+        public float armor;
+        public float mana;
+        public float speed;
+        public float distance;
+    }
+
+    private static Snapshot Capture(TestRole role) {
+        var snapshot = new Snapshot();
+        if (!TryGetParticipant(role, out snapshot.participant)) return snapshot;
+        TryGetParticipant(Other(role), out snapshot.other);
+
+        var damageable = snapshot.participant.GetComponent<Damageable>();
+        snapshot.health = damageable.Health.Health;
+        snapshot.armor = damageable.Armor.Armor;
+        snapshot.mana = snapshot.participant.GetComponent<SpellCasterPlayer>().Mana.Mana;
+        snapshot.speed = snapshot.participant.GetComponent<Stats>().GetFinal(StatType.MoveSpeed);
+        snapshot.distance = Distance(snapshot);
+        return snapshot;
+    }
+
+    private static float Distance(Snapshot snapshot) {
+        return snapshot.participant == null || snapshot.other == null
+            ? 0f
+            : Vector3.Distance(snapshot.participant.transform.position, snapshot.other.transform.position);
+    }
+
+    private bool IsMet(TestCheck check, Snapshot before) {
+        var participant = before.participant;
+        // Погибшего участника могли уже удалить перед возрождением
+        if (participant == null) return check.kind == TestCheckKind.Dead;
+
+        var damageable = participant.GetComponent<Damageable>();
+        var mana = participant.GetComponent<SpellCasterPlayer>().Mana;
+        var state = participant.GetComponent<StateController>();
+        var statusable = participant.GetComponent<Statusable>();
+        var healthDrop = before.health - damageable.Health.Health;
+
+        return check.kind switch {
+            TestCheckKind.HealthDropped => healthDrop >= check.value,
+            TestCheckKind.HealthDropAtMost => healthDrop <= check.value,
+            TestCheckKind.HealthAtLeast =>
+                damageable.Health.Health >= damageable.Health.maxHealth * check.value / 100f,
+            TestCheckKind.ArmorDropped => before.armor - damageable.Armor.Armor >= check.value,
+            TestCheckKind.ManaDropped => before.mana - mana.Mana >= check.value,
+            TestCheckKind.ManaKept => before.mana - mana.Mana <= 0.5f,
+            TestCheckKind.PrimalManaAtLeast => mana.PrimalMana >= check.value,
+            TestCheckKind.HasEffect => statusable.HasEffect(check.effect.effectName),
+            TestCheckKind.NoEffect => !statusable.HasEffect(check.effect.effectName),
+            TestCheckKind.Frozen => participant.GetComponent<DisablePlayer>().Disabled,
+            TestCheckKind.NotFrozen => !participant.GetComponent<DisablePlayer>().Disabled,
+            TestCheckKind.Rooted => IsRooted(participant),
+            TestCheckKind.NotRooted => !IsRooted(participant),
+            TestCheckKind.Slowed =>
+                participant.GetComponent<Stats>().GetFinal(StatType.MoveSpeed) < before.speed - 0.01f,
+            TestCheckKind.ChillAtLeast => state.Chill.Value >= check.value,
+            TestCheckKind.DarknessAtLeast => state.Darkness.Value >= check.value,
+            TestCheckKind.DarknessAtMost => state.Darkness.Value <= check.value,
+            TestCheckKind.Dead => damageable.IsDead,
+            TestCheckKind.Alive => damageable.IsAlive,
+            TestCheckKind.MovedCloser => before.distance - Distance(before) >= check.value,
+            TestCheckKind.MovedAway => Distance(before) - before.distance >= check.value,
+            TestCheckKind.CastRejected => _castStarted[(int)check.role] == false,
+            TestCheckKind.SpellSpawned => HasSpell(IdOf(participant), check.spell),
+            _ => false
+        };
+    }
+
+    private static bool IsRooted(GameObject participant) {
+        var root = participant.GetComponentInChildren<Root>(true);
+        return root != null && root.gameObject.activeSelf;
+    }
+
+    private static bool HasSpell(ParticipantId id, SpellDefinition spell) {
+        return SpellInstance.Active.Exists(it =>
+            it != null && it.IsAlive && it.OwnerId == id && it.Bind.Context.Spell == spell);
+    }
+
+    private void Report(TestCheck check, bool met, Snapshot before) {
+        var expected = $"{check.role}: {Expectation(check)}";
+        if (met) {
+            Log($"OK {expected}");
+            return;
+        }
+
+        var actual = "участника нет";
+        if (before.participant != null) {
+            var damageable = before.participant.GetComponent<Damageable>();
+            var mana = before.participant.GetComponent<SpellCasterPlayer>().Mana;
+            actual = $"HP {before.health:0} → {damageable.Health.Health:0}, " +
+                     $"броня {before.armor:0} → {damageable.Armor.Armor:0}, " +
+                     $"мана {before.mana:0} → {mana.Mana:0}, " +
+                     $"дистанция {before.distance:0.0} → {Distance(before):0.0}";
+        }
+
+        Fail($"ожидалось {expected} ({actual})");
+    }
+
+    private static string Expectation(TestCheck check) {
+        return check.kind switch {
+            TestCheckKind.HealthDropped => $"урон не меньше {check.value:0.#}",
+            TestCheckKind.HealthDropAtMost => $"урон не больше {check.value:0.#}",
+            TestCheckKind.HealthAtLeast => $"HP не меньше {check.value:0}%",
+            TestCheckKind.ArmorDropped => $"броня снизилась хотя бы на {check.value:0.#}",
+            TestCheckKind.ManaDropped => $"мана потрачена, хотя бы {check.value:0.#}",
+            TestCheckKind.ManaKept => "мана не потрачена",
+            TestCheckKind.PrimalManaAtLeast => $"первородной маны не меньше {check.value:0.#}",
+            TestCheckKind.HasEffect => $"есть эффект {check.effect.effectName}",
+            TestCheckKind.NoEffect => $"нет эффекта {check.effect.effectName}",
+            TestCheckKind.Frozen => "заморожен",
+            TestCheckKind.NotFrozen => "не заморожен",
+            TestCheckKind.Rooted => "в корнях",
+            TestCheckKind.NotRooted => "не в корнях",
+            TestCheckKind.Slowed => "скорость снижена",
+            TestCheckKind.ChillAtLeast => $"холод не меньше {check.value:0}",
+            TestCheckKind.DarknessAtLeast => $"тьма не меньше {check.value:0}",
+            TestCheckKind.DarknessAtMost => $"тьма не больше {check.value:0}",
+            TestCheckKind.Dead => "мертв",
+            TestCheckKind.Alive => "жив",
+            TestCheckKind.MovedCloser => $"приблизился хотя бы на {check.value:0.#} м",
+            TestCheckKind.MovedAway => $"отдалился хотя бы на {check.value:0.#} м",
+            TestCheckKind.CastRejected => "каст отклонен",
+            TestCheckKind.SpellSpawned => $"появилось заклинание {check.spell.name}",
+            _ => check.kind.ToString()
+        };
+    }
+
+    private void Fail(string message) {
+        if (_scenarioActive) _failures++;
+        LogResult(false, message);
+    }
+
+    // endregion
+
+    // region Действия
 
     private void Execute(TestStep step) {
         switch (step.action) {
             case TestAction.Note:
                 return;
             case TestAction.Cast:
-                Cast(step.target, step.spell);
+                Cast(step.target, step.spell, true);
                 return;
             case TestAction.ApplyEffect:
                 ApplyEffect(step.target, step.effect, false);
@@ -175,6 +415,10 @@ public class TestScenarioRunner : NetworkBehaviour {
                 break;
             case TestAction.Kill:
                 damageable.ForceKillServer(new DeathInfo(IdOf(target), OtherId(step.target), DamageSource));
+                break;
+            case TestAction.Move:
+                target.GetComponent<StateController>()
+                    .StartForcedMovement(target.transform.position + target.transform.right * step.value, 1.5f);
                 break;
             case TestAction.ClearEffects:
                 ClearEffects(target);
@@ -258,7 +502,7 @@ public class TestScenarioRunner : NetworkBehaviour {
 
     private void ApplyEffect(TestRole role, StatusEffectData effect, bool self) {
         if (effect == null) {
-            Log("Шаг пропущен: не задан эффект");
+            Fail("шаг пропущен, не задан эффект");
             return;
         }
 
@@ -268,36 +512,68 @@ public class TestScenarioRunner : NetworkBehaviour {
         Log($"{role} ← {effect.name}");
     }
 
-    private void Cast(TestRole role, SpellDefinition spell) {
+    private void Cast(TestRole role, SpellDefinition spell, bool aimAtOther) {
         if (spell == null) {
-            Log("Шаг пропущен: заклинание не найдено");
+            Fail("шаг пропущен, заклинание не найдено");
             return;
         }
 
         if (!TryGetAlive(role, out var participant)) return;
 
+        GameObject target = null;
+        if (aimAtOther) TryGetParticipant(Other(role), out target);
+        var aimPoint = target != null ? target.GetComponent<CharacterController>().bounds.center : Vector3.zero;
+
         // Боты принадлежат серверу, игрок кастует у себя: так проверяется весь путь клиент → сервер → клиент
         var id = IdOf(participant);
         if (id.IsBot)
-            CastLocal(participant, spell, role);
+            StartCoroutine(CastBot(participant, spell, role, target, aimPoint));
         else
-            CastClientRpc(spell.name, role, ToClient(id.Value));
+            CastClientRpc(spell.name, role, target != null, aimPoint, ToClient(id.Value));
     }
 
-    private void CastLocal(GameObject participant, SpellDefinition spell, TestRole role) {
-        var started = participant.GetComponent<SpellCasterPlayer>().CastScripted(spell);
-        LogRpc(started ? $"{role} кастует {spell.name}" : $"{role} не может кастовать {spell.name}");
+    private IEnumerator CastBot(
+        GameObject bot, SpellDefinition spell, TestRole role, GameObject target, Vector3 aimPoint
+    ) {
+        var caster = bot.GetComponent<SpellCasterPlayer>();
+        if (target != null) {
+            bot.GetComponent<BotMovement>().SetLookDirection(aimPoint - caster.Origin);
+            yield return new WaitForSeconds(AimTime);
+            if (bot == null) yield break;
+        }
+
+        CastResultRpc(role, spell.name,
+            caster.CastScripted(spell, target != null ? target.GetComponent<SpellCasterPlayer>() : null));
     }
 
     [ClientRpc]
-    private void CastClientRpc(string spellName, TestRole role, ClientRpcParams clientRpcParams = default) {
-        var spell = DefaultSpells.Resolve(spellName);
-        if (Player.local == null || spell == null) {
-            LogRpc($"{role} не может кастовать {spellName}: нет игрока или заклинания на клиенте");
-            return;
+    private void CastClientRpc(
+        string spellName, TestRole role, bool aim, Vector3 aimPoint, ClientRpcParams clientRpcParams = default
+    ) {
+        StartCoroutine(CastOwner(spellName, role, aim, aimPoint));
+    }
+
+    private IEnumerator CastOwner(string spellName, TestRole role, bool aim, Vector3 aimPoint) {
+        // Заклинание появляется по повороту серверной копии игрока, даем ему синхронизироваться
+        if (aim && Player.local != null) {
+            Player.local.GetComponent<FirstPersonLook>().LookAt(aimPoint);
+            yield return new WaitForSeconds(AimTime);
         }
 
-        CastLocal(Player.local.gameObject, spell, role);
+        var spell = DefaultSpells.Resolve(spellName);
+        CastResultRpc(role, spellName, Player.local != null && spell != null &&
+                                       Player.local.GetComponent<SpellCasterPlayer>().CastScripted(spell));
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void CastResultRpc(TestRole role, string spellName, bool started) {
+        _castStarted[(int)role] = started;
+        if (started)
+            Log($"{role} кастует {spellName}");
+        else if (_scenarioActive && !_rejectExpected[(int)role])
+            Fail($"{role} не смог кастовать {spellName}");
+        else
+            Log($"{role} не может кастовать {spellName}");
     }
 
     [ClientRpc]
@@ -339,7 +615,7 @@ public class TestScenarioRunner : NetworkBehaviour {
     private bool TryGetAlive(TestRole role, out GameObject participant) {
         if (TryGetParticipant(role, out participant) && participant.GetComponent<Damageable>().IsAlive)
             return true;
-        Log($"Шаг пропущен: участника {role} нет или он мертв");
+        Fail($"участника {role} нет или он мертв");
         return false;
     }
 
@@ -361,9 +637,12 @@ public class TestScenarioRunner : NetworkBehaviour {
         return participant.GetComponent<ParticipantIdentity>().Id;
     }
 
+    private static TestRole Other(TestRole role) {
+        return role == TestRole.A ? TestRole.B : TestRole.A;
+    }
+
     private static ParticipantId OtherId(TestRole role) {
-        var other = role == TestRole.A ? TestRole.B : TestRole.A;
-        return TryGetParticipant(other, out var participant) ? IdOf(participant) : ParticipantId.EnvironmentId;
+        return TryGetParticipant(Other(role), out var participant) ? IdOf(participant) : ParticipantId.EnvironmentId;
     }
 
     private void EnforceFlags(GameObject participant) {
@@ -465,15 +744,29 @@ public class TestScenarioRunner : NetworkBehaviour {
     }
 
     private void Log(string message) {
-        LogRpc(message);
+        LogRpc(message, false);
+    }
+
+    private void LogResult(bool success, string message) {
+        LogRpc(success ? message : $"ОШИБКА: {message}", !success);
     }
 
     [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Everyone)]
-    private void LogRpc(string message) {
-        Debug.Log($"[TestScenario] {message}");
-        _log.Add($"{Time.timeSinceLevelLoad:0.0} {message}");
+    private void LogRpc(string message, bool error) {
+        if (error)
+            Debug.LogError($"[TestScenario] {message}");
+        else
+            Debug.Log($"[TestScenario] {message}");
+
+        var line = $"{Time.timeSinceLevelLoad:0.0} {message}";
+        _log.Add(error ? $"<color=#ff7070>{line}</color>" : line);
         if (_log.Count > MaxLogLines)
             _log.RemoveAt(0);
+    }
+
+    [Rpc(SendTo.ClientsAndHost)]
+    private void ResultRpc(int index, int failures) {
+        _results[index] = failures;
     }
 
     // endregion

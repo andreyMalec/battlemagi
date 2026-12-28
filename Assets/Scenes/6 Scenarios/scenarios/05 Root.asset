@@ -13,8 +13,9 @@ MonoBehaviour:
   m_Name: 05 Root
   m_EditorClassIdentifier: Assembly-CSharp::TestScenario
   title: "\u041a\u043e\u0440\u043d\u0438 (\u0440\u0443\u043d\u0430 Dirt)"
-  description: "B \u043d\u0435 \u043c\u043e\u0436\u0435\u0442 \u0438\u0434\u0442\u0438 3 \u0441\u0435\u043a\u0443\u043d\u0434\u044b, \u043d\u043e \u043c\u043e\u0436\u0435\u0442 \u0441\u043c\u043e\u0442\u0440\u0435\u0442\u044c \u0438 \u043a\u0430\u0441\u0442\u043e\u0432\u0430\u0442\u044c."
+  description: "B \u043d\u0435 \u043c\u043e\u0436\u0435\u0442 \u0438\u0434\u0442\u0438 3 \u0441\u0435\u043a\u0443\u043d\u0434\u044b, \u043d\u043e \u043c\u043e\u0436\u0435\u0442 \u043a\u0430\u0441\u0442\u043e\u0432\u0430\u0442\u044c."
   distance: 8
+  immortal: 1
   steps:
   - delay: 1
     action: 4
@@ -22,18 +23,49 @@ MonoBehaviour:
     value: 0
     effect: {fileID: 11400000, guid: 390eba51a39c487ac47233a7e32ef4a4, type: 2}
     spell: {fileID: 0}
-    note: "B: \u043f\u043e\u043f\u0440\u043e\u0431\u0443\u0439\u0442\u0435 \u0438\u0434\u0442\u0438 \u0438 \u0441\u043c\u043e\u0442\u0440\u0435\u0442\u044c, \u0443 \u043e\u0431\u043e\u0438\u0445 \u0432\u0438\u0434\u043d\u044b \u043a\u043e\u0440\u043d\u0438"
-  - delay: 1
+    note: "\u0423 \u043e\u0431\u043e\u0438\u0445 \u0432\u0438\u0434\u043d\u044b \u043a\u043e\u0440\u043d\u0438, B \u043c\u043e\u0436\u0435\u0442 \u0441\u043c\u043e\u0442\u0440\u0435\u0442\u044c \u043f\u043e \u0441\u0442\u043e\u0440\u043e\u043d\u0430\u043c"
+    window: 1
+    checks:
+    - kind: 14
+      role: 1
+      value: 0
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+  - delay: 0
     action: 7
     target: 1
     value: 0
     effect: {fileID: 0}
     spell: {fileID: 11400000, guid: 3b18caceee5e79f47b0f3be1f3a89f2a, type: 2}
     note: "B \u043a\u0430\u0441\u0442\u0443\u0435\u0442 \u0438\u0437 \u043a\u043e\u0440\u043d\u0435\u0439"
-  - delay: 2.5
+    window: 4
+    checks:
+    - kind: 4
+      role: 1
+      value: 10
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+    - kind: 0
+      role: 0
+      value: 5
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+  - delay: 3
     action: 10
     target: 1
     value: 0
     effect: {fileID: 0}
     spell: {fileID: 0}
-    note: "\u041a\u043e\u0440\u043d\u0438 \u0438\u0441\u0447\u0435\u0437\u043b\u0438, B \u0441\u043d\u043e\u0432\u0430 \u0445\u043e\u0434\u0438\u0442"
+    note: "\u041a\u043e\u0440\u043d\u0438 \u0438\u0441\u0447\u0435\u0437\u043b\u0438"
+    window: 0
+    checks:
+    - kind: 15
+      role: 1
+      value: 0
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+    - kind: 11
+      role: 1
+      value: 0
+      effect: {fileID: 11400000, guid: 390eba51a39c487ac47233a7e32ef4a4, type: 2}
+      spell: {fileID: 0}

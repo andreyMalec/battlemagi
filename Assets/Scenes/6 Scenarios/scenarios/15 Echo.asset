@@ -13,8 +13,9 @@ MonoBehaviour:
   m_Name: 15 Echo
   m_EditorClassIdentifier: Assembly-CSharp::TestScenario
   title: "\u042d\u0445\u043e"
-  description: "Air Bullet \u043e\u0442 A: \u043e\u0434\u0438\u043d \u043a\u0430\u0441\u0442 \u0438 \u0434\u0432\u0430 \u044d\u0445\u0430 \u0431\u0435\u0437 \u0437\u0430\u0442\u0440\u0430\u0442 \u043c\u0430\u043d\u044b."
+  description: "Air Bullet \u043e\u0442 A: \u043a\u0430\u0441\u0442, \u0434\u0432\u0430 \u044d\u0445\u0430 \u0431\u0435\u0437 \u0437\u0430\u0442\u0440\u0430\u0442 \u043c\u0430\u043d\u044b, \u0437\u0430\u0442\u0435\u043c \u0441\u043d\u043e\u0432\u0430 \u043f\u043b\u0430\u0442\u043d\u044b\u0439 \u043a\u0430\u0441\u0442."
   distance: 10
+  immortal: 1
   steps:
   - delay: 1
     action: 7
@@ -22,18 +23,63 @@ MonoBehaviour:
     value: 0
     effect: {fileID: 0}
     spell: {fileID: 11400000, guid: 4c479c57913ccd44c977e389d0ca1834, type: 2}
-    note: "\u041a\u0430\u0441\u0442: \u043c\u0430\u043d\u0430 \u043f\u043e\u0442\u0440\u0430\u0447\u0435\u043d\u0430"
-  - delay: 2
+    note: "\u041a\u0430\u0441\u0442"
+    window: 3
+    checks:
+    - kind: 4
+      role: 0
+      value: 30
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+  - delay: 1.5
     action: 7
     target: 0
     value: 0
     effect: {fileID: 0}
     spell: {fileID: 11400000, guid: 4c479c57913ccd44c977e389d0ca1834, type: 2}
-    note: "\u042d\u0445\u043e 1: \u043c\u0430\u043d\u0430 \u043d\u0435 \u0442\u0440\u0430\u0442\u0438\u0442\u0441\u044f"
-  - delay: 2
+    note: "\u042d\u0445\u043e 1"
+    window: 2.5
+    checks:
+    - kind: 5
+      role: 0
+      value: 0
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+    - kind: 41
+      role: 0
+      value: 0
+      effect: {fileID: 0}
+      spell: {fileID: 11400000, guid: 4c479c57913ccd44c977e389d0ca1834, type: 2}
+  - delay: 1.5
     action: 7
     target: 0
     value: 0
     effect: {fileID: 0}
     spell: {fileID: 11400000, guid: 4c479c57913ccd44c977e389d0ca1834, type: 2}
-    note: "\u042d\u0445\u043e 2: \u043c\u0430\u043d\u0430 \u043d\u0435 \u0442\u0440\u0430\u0442\u0438\u0442\u0441\u044f"
+    note: "\u042d\u0445\u043e 2"
+    window: 2.5
+    checks:
+    - kind: 5
+      role: 0
+      value: 0
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+    - kind: 41
+      role: 0
+      value: 0
+      effect: {fileID: 0}
+      spell: {fileID: 11400000, guid: 4c479c57913ccd44c977e389d0ca1834, type: 2}
+  - delay: 1.5
+    action: 7
+    target: 0
+    value: 0
+    effect: {fileID: 0}
+    spell: {fileID: 11400000, guid: 4c479c57913ccd44c977e389d0ca1834, type: 2}
+    note: "\u042d\u0445\u043e \u0437\u0430\u043a\u043e\u043d\u0447\u0438\u043b\u043e\u0441\u044c"
+    window: 3
+    checks:
+    - kind: 4
+      role: 0
+      value: 30
+      effect: {fileID: 0}
+      spell: {fileID: 0}

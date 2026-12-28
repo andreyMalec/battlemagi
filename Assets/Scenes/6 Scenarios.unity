@@ -4034,7 +4034,7 @@ Transform:
   m_GameObject: {fileID: 940000000}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 1, z: 0}
+  m_LocalPosition: {x: 0, y: 0.05, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -4096,6 +4096,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 6f8978a55f1003e1bba2bbe0dd10806d, type: 2}
   - {fileID: 11400000, guid: 2b9dffc809e05d178d170985c60e493b, type: 2}
   - {fileID: 11400000, guid: 3fc1b8530946fc3f4a394953128043a7, type: 2}
+  - {fileID: 11400000, guid: 4e65bbcdd883bf717942fd527190bf14, type: 2}
   effects:
   - {fileID: 11400000, guid: e034ec19da604d41d28f1e27b0c40f32, type: 2}
   - {fileID: 11400000, guid: 237b54d3427f39b737983684a97f5d79, type: 2}
@@ -4126,6 +4127,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 6f185bc7be9e53440b10a257622b8d9f, type: 2}
   - {fileID: 11400000, guid: a8e8415d92486834a8a5671d65d895c5, type: 2}
   - {fileID: 11400000, guid: c4728625b4ed9834787ee2198f602734, type: 2}
+  - {fileID: 11400000, guid: 47b67c5e2984f7b45bc4eaf6015c5e63, type: 2}
   navMesh: {fileID: 196086468}
   center: {fileID: 940000001}
 --- !u!114 &940000004
