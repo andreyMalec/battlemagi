@@ -49,6 +49,7 @@ public class RuneSpellAssembler {
 
         var triggerId = SelectTrigger(glyphByPlacementId, outgoing);
         var coreId = SelectCore(glyphByPlacementId, triggerId, outgoing);
+        coreId = FollowToSpellReceiver(coreId, glyphByPlacementId, outgoing);
         if (string.IsNullOrWhiteSpace(coreId)) {
             error = "Core glyph was not found.";
             return false;
@@ -101,6 +102,7 @@ public class RuneSpellAssembler {
 
         var triggerId = SelectTrigger(glyphByPlacementId, outgoing);
         var coreId = SelectCore(glyphByPlacementId, triggerId, outgoing);
+        coreId = FollowToSpellReceiver(coreId, glyphByPlacementId, outgoing);
         if (string.IsNullOrWhiteSpace(coreId)) {
             error = "Core glyph was not found.";
             return false;
@@ -285,6 +287,96 @@ public class RuneSpellAssembler {
         return bestId;
     }
 
+    /**
+     * Если выбранное ядро само служит входом для призыва, то основное заклинание - призыв
+     */
+    private static string FollowToSpellReceiver(
+        string coreId,
+        IReadOnlyDictionary<string, RuneGlyphDefinition> glyphByPlacementId,
+        IReadOnlyDictionary<string, List<RuneLink>> outgoing
+    ) {
+        if (string.IsNullOrWhiteSpace(coreId))
+            return coreId;
+
+        var result = coreId;
+        var current = coreId;
+        var throughTrigger = false;
+        var seen = new HashSet<string> { coreId };
+
+        // У руны только один выход, поэтому путь не ветвится
+        while (outgoing.TryGetValue(current, out var links) && links.Count > 0) {
+            current = links[0].toPlacementId;
+            if (!seen.Add(current) || !glyphByPlacementId.TryGetValue(current, out var glyph))
+                break;
+
+            if (glyph.glyphType == RuneGlyphType.Trigger) {
+                throughTrigger = true;
+                continue;
+            }
+
+            if (glyph.glyphType != RuneGlyphType.Core)
+                continue;
+            // Призыв, подключенный к ядру без триггера, доходит до сборки и дает там понятную ошибку
+            if (!throughTrigger && !glyph.RequiresSpellInput && !glyphByPlacementId[result].RequiresSpellInput)
+                break;
+
+            result = current;
+            throughTrigger = false;
+        }
+
+        return result;
+    }
+
+    /**
+     * Ядро, которое подключено ко входу призыва. Для остальных ядер inputCoreId пустой
+     */
+    private static bool TrySelectInputCore(
+        string coreId,
+        IReadOnlyList<string> executionOrder,
+        IReadOnlyDictionary<string, RuneGlyphDefinition> glyphByPlacementId,
+        IReadOnlyDictionary<string, List<RuneLink>> incoming,
+        out string inputCoreId,
+        out string error
+    ) {
+        inputCoreId = string.Empty;
+        error = string.Empty;
+        var core = glyphByPlacementId[coreId];
+
+        if (!core.RequiresSpellInput) {
+            for (var i = 0; i < executionOrder.Count; i++) {
+                var glyph = glyphByPlacementId[executionOrder[i]];
+                if (!glyph.RequiresSpellInput)
+                    continue;
+                error = $"{glyph.glyphId} can be linked to {core.glyphId} only through a trigger.";
+                return false;
+            }
+
+            return true;
+        }
+
+        for (var i = 0; i < executionOrder.Count; i++) {
+            var links = incoming[executionOrder[i]];
+            for (var l = 0; l < links.Count; l++) {
+                var sourceId = links[l].fromPlacementId;
+                if (glyphByPlacementId[sourceId].glyphType != RuneGlyphType.Core)
+                    continue;
+                if (!string.IsNullOrEmpty(inputCoreId)) {
+                    error = $"{core.glyphId} accepts only one input spell.";
+                    return false;
+                }
+
+                inputCoreId = sourceId;
+            }
+        }
+
+        if (string.IsNullOrEmpty(inputCoreId)) {
+            error = $"{core.glyphId} requires a spell linked to its input.";
+            return false;
+        }
+
+        return true;
+    }
+
     private static string SelectCoreIncoming(
         IReadOnlyDictionary<string, RuneGlyphDefinition> glyphByPlacementId, string triggerId,
         IReadOnlyDictionary<string, List<RuneLink>> incoming
@@ -340,6 +432,25 @@ public class RuneSpellAssembler {
                 return false;
             }
 
+            if (!TrySelectInputCore(coreId, executionOrder, glyphByPlacementId, incoming, out var inputCoreId, out error))
+                return false;
+
+            SpellDefinition inputSpell = null;
+            if (!string.IsNullOrEmpty(inputCoreId) && !TryAssembleBranch(
+                    inputCoreId,
+                    string.Empty,
+                    baseTemplate,
+                    placedById,
+                    glyphByPlacementId,
+                    outgoing,
+                    incoming,
+                    activeBranches,
+                    out inputSpell,
+                    out error
+                )) {
+                return false;
+            }
+
             spell = CloneSpell(baseTemplate);
             var coreGlyph = glyphByPlacementId[coreId];
             spell.spellName = $"Crafted_{coreGlyph.glyphId}_{coreId}_{executionOrder.GetHashCode()}";
@@ -362,7 +473,7 @@ public class RuneSpellAssembler {
                 var glyph = glyphByPlacementId[placementId];
                 context.currentPlacedGlyph = placedById[placementId];
                 context.currentGlyph = glyph;
-                context.nestedSpell = null;
+                context.nestedSpell = placementId == coreId ? inputSpell : null;
                 if (glyph.glyphType == RuneGlyphType.Core)
                     context.coreGlyph = glyph;
 
@@ -480,10 +591,27 @@ public class RuneSpellAssembler {
                 return false;
             }
 
+            if (!TrySelectInputCore(coreId, executionOrder, glyphByPlacementId, incoming, out var inputCoreId, out error))
+                return false;
+
             for (var i = 0; i < executionOrder.Count; i++) {
                 var placementId = executionOrder[i];
                 if (addedPlacements.Add(placementId))
                     collectedPlacements.Add(placementId);
+            }
+
+            if (!string.IsNullOrEmpty(inputCoreId) && !TryCollectCostPlacementsRecursive(
+                    inputCoreId,
+                    string.Empty,
+                    glyphByPlacementId,
+                    outgoing,
+                    incoming,
+                    activeBranches,
+                    addedPlacements,
+                    collectedPlacements,
+                    out error
+                )) {
+                return false;
             }
 
             var childTriggers = CollectChildTriggers(executionOrder, glyphByPlacementId, incoming);
@@ -596,6 +724,8 @@ public class RuneSpellAssembler {
         if (string.IsNullOrWhiteSpace(startId) || !incoming.ContainsKey(startId))
             return ordered;
 
+        // Ядро на входе призыва - отдельное заклинание со своими рунами
+        var stopAtCores = glyphByPlacementId[startId].RequiresSpellInput;
         var queue = new Queue<string>();
         var seen = new HashSet<string> { startId };
         queue.Enqueue(startId);
@@ -613,6 +743,8 @@ public class RuneSpellAssembler {
                 if (!glyphByPlacementId.ContainsKey(next))
                     continue;
                 if (glyphByPlacementId[next].glyphType == RuneGlyphType.Trigger)
+                    continue;
+                if (stopAtCores && glyphByPlacementId[next].glyphType == RuneGlyphType.Core)
                     continue;
                 if (!seen.Add(next))
                     continue;

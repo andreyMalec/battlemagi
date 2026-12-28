@@ -386,7 +386,8 @@ public class SpellSystem {
         ILocomotion move = def.summon.motion switch {
             SummonMotion.NoMotion => new NoMotion(),
             SummonMotion.Stationary => new StationaryMotion(),
-            SummonMotion.Floating => new FloatingMotion(def.summon.moveSpeed, 2, def.summon.floatingHeight),
+            SummonMotion.Floating => new FloatingMotion(def.summon.moveSpeed, 2, def.summon.floatingHeight,
+                def.defaultRaycast),
             _ => new NoMotion()
         };
         IBrain brain = def.summon.brain switch {

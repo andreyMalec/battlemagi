@@ -6,7 +6,7 @@ public class GlyphArcSpawn : RuneGlyphDefinition {
     public float arcAngleStep = 15f;
 
     public override bool Apply(RuneGlyphContext ctx) {
-        if (ctx.workingSpell.spawn.spawnMode == SpawnMode.GroundPoint)
+        if (ctx.workingSpell.spawn.spawnMode is SpawnMode.GroundPoint or SpawnMode.GroundPointArc)
             ctx.workingSpell.spawn.spawnMode = SpawnMode.GroundPointArc;
         else
             ctx.workingSpell.spawn.spawnMode = SpawnMode.Arc;

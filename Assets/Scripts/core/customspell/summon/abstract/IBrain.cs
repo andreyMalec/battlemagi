@@ -7,12 +7,8 @@ public interface IBrain {
     public static IEnumerable<ITarget> FilterTargets(AIContext ctx) {
         return ctx.Targets.Filter(it => {
             if (it == (ITarget)ctx.Caster) return false;
-            if (!ctx.CanTargetAllies) {
-                if (Ctx.Teams == null)
-                    return it.OwnerId != ctx.Caster.OwnerId;
-                if (Ctx.AreAllies(it.OwnerId, ctx.OwnerId))
-                    return false;
-            }
+            if (!ctx.CanTargetAllies && Ctx.AreAllies(it.OwnerId, ctx.OwnerId))
+                return false;
 
             return ctx.TargetFilter switch {
                 TargetFilter.Player => it.IsPlayer,

@@ -6,7 +6,7 @@ public class GlyphPointSpawn : RuneGlyphDefinition {
     public float raycastMaxDistance = 50f;
 
     public override bool Apply(RuneGlyphContext ctx) {
-        if (ctx.workingSpell.spawn.spawnMode == SpawnMode.Arc)
+        if (ctx.workingSpell.spawn.spawnMode is SpawnMode.Arc or SpawnMode.GroundPointArc)
             ctx.workingSpell.spawn.spawnMode = SpawnMode.GroundPointArc;
         else if (ctx.workingSpell.spawn.spawnMode == SpawnMode.DirectDownForward ||
                  ctx.workingSpell.spawn.spawnMode == SpawnMode.GroundPointForward)

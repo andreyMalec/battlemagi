@@ -8,8 +8,8 @@ public class GlyphForwardSpawn : RuneGlyphDefinition {
     public float forwardStep = 3f;
 
     public override bool Apply(RuneGlyphContext ctx) {
-        if (ctx.workingSpell.spawn.spawnMode == SpawnMode.GroundPoint ||
-            ctx.workingSpell.spawn.spawnMode == SpawnMode.GroundPointForward)
+        if (ctx.workingSpell.spawn.spawnMode is SpawnMode.GroundPoint or SpawnMode.GroundPointForward
+            or SpawnMode.GroundPointArc)
             ctx.workingSpell.spawn.spawnMode = SpawnMode.GroundPointForward;
         else
             ctx.workingSpell.spawn.spawnMode = SpawnMode.DirectDownForward;
