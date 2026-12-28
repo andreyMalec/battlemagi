@@ -11,6 +11,7 @@ public class RuneCraftBoardView : MonoBehaviour {
     [SerializeField] private List<RuneGlyphColor> glyphTypeColors = new List<RuneGlyphColor>();
     [SerializeField] private Color glyphBorderColor = new Color(0.08f, 0.08f, 0.14f, 1f);
     [SerializeField] private Color selectedBorderColor = new Color(1f, 0.95f, 0.55f, 1f);
+    [SerializeField] private Color errorColor = new Color(1f, 0.22f, 0.2f, 1f);
     [SerializeField] private Color outputMarkerColor = new Color(1f, 1f, 1f, 0.95f);
     [SerializeField] private Sprite outputIconSprite;
     [SerializeField] private Sprite outputTriangleSprite;
@@ -46,7 +47,8 @@ public class RuneCraftBoardView : MonoBehaviour {
         HashSet<string> selectedPlacements,
         Dictionary<HexCoord, int> outputByCell,
         List<RunePlacedGlyph> placed,
-        Dictionary<string, RuneGlyphDefinition> glyphById
+        Dictionary<string, RuneGlyphDefinition> glyphById,
+        string errorPlacementId
     ) {
         foreach (var pair in _cells) {
             var fill = emptyColor;
@@ -58,6 +60,13 @@ public class RuneCraftBoardView : MonoBehaviour {
                 var placedGlyph = placed.Find(it => it.placementId == placementId);
                 fill = glyphById.TryGetValue(placedGlyph.glyphId, out var glyphDef) ? glyphTypeColors.Find(it => glyphDef.glyphType == it.type).color : Color.black;
                 var border = selected ? selectedBorderColor : glyphBorderColor;
+                if (placementId == errorPlacementId) {
+                    // Контур выделения важнее, поэтому руна с ошибкой краснеет и целиком
+                    fill = Color.Lerp(fill, errorColor, 0.55f);
+                    if (!selected)
+                        border = errorColor;
+                }
+
                 var contourMask = RuneGlyphRenderUtils.BuildContourMask(pair.Key, placementId, occupiedToPlacement);
 
                 if (outputByCell.TryGetValue(pair.Key, out outputSide)) {

@@ -16,7 +16,7 @@ public class RuneBoardService {
     public RuneBoardService(IEnumerable<RuneGlyphDefinition> glyphCatalog) {
         _glyphCatalog = new Dictionary<string, RuneGlyphDefinition>();
         foreach (var glyph in glyphCatalog) {
-            if (string.IsNullOrWhiteSpace(glyph.glyphId))
+            if (glyph == null || string.IsNullOrWhiteSpace(glyph.glyphId))
                 continue;
             _glyphCatalog[glyph.glyphId] = glyph;
         }
@@ -103,7 +103,15 @@ public class RuneBoardService {
         return true;
     }
 
-    public bool TryRotateGroup(RuneBoardData board, IReadOnlyList<string> placementIds, HexCoord pivot, int clockwiseSteps) {
+    /** При отказе blockingPlacementId - руна, которая мешает, или пустая строка, если не хватает поля */
+    public bool TryRotateGroup(
+        RuneBoardData board,
+        IReadOnlyList<string> placementIds,
+        HexCoord pivot,
+        int clockwiseSteps,
+        out string blockingPlacementId
+    ) {
+        blockingPlacementId = string.Empty;
         var rotated = new List<(RunePlacedGlyph glyph, HexCoord originalAnchor, int originalRotation)>();
         for (var i = 0; i < placementIds.Count; i++) {
             var glyph = GetPlacedGlyph(board, placementIds[i]);
@@ -118,7 +126,7 @@ public class RuneBoardService {
         }
 
         for (var i = 0; i < rotated.Count; i++) {
-            if (!CanPlace(board, rotated[i].glyph, rotated[i].glyph.placementId)) {
+            if (!CanPlace(board, rotated[i].glyph, rotated[i].glyph.placementId, out blockingPlacementId)) {
                 for (var j = 0; j < rotated.Count; j++) {
                     rotated[j].glyph.anchor = rotated[j].originalAnchor;
                     rotated[j].glyph.rotation = rotated[j].originalRotation;
@@ -196,7 +204,10 @@ public class RuneBoardService {
     }
 
     public IEnumerable<HexCoord> OccupiedCells(RunePlacedGlyph glyph) {
-        var def = _glyphCatalog[glyph.glyphId];
+        // Черновик мог быть сохранен с руной, которую потом выключили
+        if (!_glyphCatalog.TryGetValue(glyph.glyphId, out var def))
+            yield break;
+
         var shape = def.GetLocalShape();
         for (var i = 0; i < shape.Count; i++) {
             var rotated = HexCoord.Rotate(shape[i], glyph.rotation);
@@ -205,21 +216,28 @@ public class RuneBoardService {
     }
 
     private bool CanPlace(RuneBoardData board, RunePlacedGlyph candidate, string ignoredPlacementId = null) {
-        var occupied = new HashSet<HexCoord>();
+        return CanPlace(board, candidate, ignoredPlacementId, out _);
+    }
+
+    private bool CanPlace(
+        RuneBoardData board, RunePlacedGlyph candidate, string ignoredPlacementId, out string blockingPlacementId
+    ) {
+        blockingPlacementId = string.Empty;
+        var occupied = new Dictionary<HexCoord, string>();
         for (var i = 0; i < board.glyphs.Count; i++) {
             var existing = board.glyphs[i];
             if (existing.placementId == ignoredPlacementId)
                 continue;
 
             foreach (var cell in OccupiedCells(existing)) {
-                occupied.Add(cell);
+                occupied[cell] = existing.placementId;
             }
         }
 
         foreach (var cell in OccupiedCells(candidate)) {
             if (!IsInsideRadius(cell, board.radius))
                 return false;
-            if (occupied.Contains(cell))
+            if (occupied.TryGetValue(cell, out blockingPlacementId))
                 return false;
         }
 

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 
 public class RuneCraftEditor : MonoBehaviour {
@@ -19,6 +18,7 @@ public class RuneCraftEditor : MonoBehaviour {
     private readonly Stack<RuneBoardData> _redo = new Stack<RuneBoardData>();
     private RuneBoardService _boardService;
     private RuneSpellAssembler _spellAssembler;
+    private RuneSpellCompiler _spellCompiler;
     private bool _selectionDragMoveActive;
     private bool _selectionDragMoveSnapshotPushed;
 
@@ -32,10 +32,14 @@ public class RuneCraftEditor : MonoBehaviour {
     public IReadOnlyList<RuneGlyphDefinition> GlyphCatalog => glyphCatalog.items;
     public IReadOnlyList<string> Selection => _selection;
 
+    /** Растет при каждом изменении рун на поле */
+    public int BoardVersion { get; private set; }
+
     private void Awake() {
         draft.board.radius = glyphCatalog.boardRadius;
         _boardService = new RuneBoardService(glyphCatalog.items);
         _spellAssembler = new RuneSpellAssembler(glyphCatalog.items);
+        _spellCompiler = new RuneSpellCompiler(glyphCatalog, baseSpellTemplate);
         _boardService.RebuildAutoLinks(draft.board);
         StampTime();
 
@@ -59,14 +63,14 @@ public class RuneCraftEditor : MonoBehaviour {
     }
 
     public bool TryAddGlyph(string glyphId, HexCoord anchor, int rotation = 0) {
-        PushSnapshot();
+        var before = draft.board.Clone();
         if (!_boardService.TryPlaceGlyph(draft.board, glyphId, anchor, rotation, out var placementId))
-            return UndoInternal();
+            return false;
 
-        _boardService.RebuildAutoLinks(draft.board);
+        PushSnapshot(before);
         _selection.Clear();
         _selection.Add(placementId);
-        StampTime();
+        CommitBoard();
         return true;
     }
 
@@ -74,23 +78,27 @@ public class RuneCraftEditor : MonoBehaviour {
         if (glyphsToPlace == null || glyphsToPlace.Count == 0)
             return false;
 
-        PushSnapshot();
+        var before = draft.board.Clone();
         var placedIds = new List<string>(glyphsToPlace.Count);
         for (var i = 0; i < glyphsToPlace.Count; i++) {
             var input = glyphsToPlace[i];
             if (!_boardService.TryPlaceGlyph(draft.board, input.GlyphId, input.Anchor, input.Rotation,
-                    out var placementId))
-                return UndoInternal();
+                    out var placementId)) {
+                // Часть рун уже могла встать на поле
+                draft.board = before;
+                return false;
+            }
+
             placedIds.Add(placementId);
         }
 
-        _boardService.RebuildAutoLinks(draft.board);
+        PushSnapshot(before);
         _selection.Clear();
         for (var i = 0; i < placedIds.Count; i++) {
             _selection.Add(placedIds[i]);
         }
 
-        StampTime();
+        CommitBoard();
         return true;
     }
 
@@ -98,26 +106,12 @@ public class RuneCraftEditor : MonoBehaviour {
         if (_selection.Count == 0)
             return false;
 
-        if (_selectionDragMoveActive) {
-            if (!_selectionDragMoveSnapshotPushed) {
-                PushSnapshot();
-                _selectionDragMoveSnapshotPushed = true;
-            }
-
-            if (!_boardService.TryMoveGroup(draft.board, _selection, delta))
-                return false;
-
-            _boardService.RebuildAutoLinks(draft.board);
-            StampTime();
-            return true;
-        }
-
-        PushSnapshot();
+        var before = draft.board.Clone();
         if (!_boardService.TryMoveGroup(draft.board, _selection, delta))
-            return UndoInternal();
+            return false;
 
-        _boardService.RebuildAutoLinks(draft.board);
-        StampTime();
+        PushSelectionSnapshot(before);
+        CommitBoard();
         return true;
     }
 
@@ -131,30 +125,18 @@ public class RuneCraftEditor : MonoBehaviour {
         _selectionDragMoveSnapshotPushed = false;
     }
 
-    public bool TryRotateSelection(int clockwiseSteps, HexCoord pivot) {
+    /** При отказе blockingPlacementId - руна, которая мешает, или пусто, если не хватает поля */
+    public bool TryRotateSelection(int clockwiseSteps, HexCoord pivot, out string blockingPlacementId) {
+        blockingPlacementId = string.Empty;
         if (_selection.Count == 0)
             return false;
 
-        if (_selectionDragMoveActive) {
-            if (!_selectionDragMoveSnapshotPushed) {
-                PushSnapshot();
-                _selectionDragMoveSnapshotPushed = true;
-            }
+        var before = draft.board.Clone();
+        if (!_boardService.TryRotateGroup(draft.board, _selection, pivot, clockwiseSteps, out blockingPlacementId))
+            return false;
 
-            if (!_boardService.TryRotateGroup(draft.board, _selection, pivot, clockwiseSteps))
-                return false;
-
-            _boardService.RebuildAutoLinks(draft.board);
-            StampTime();
-            return true;
-        }
-
-        PushSnapshot();
-        if (!_boardService.TryRotateGroup(draft.board, _selection, pivot, clockwiseSteps))
-            return UndoInternal();
-
-        _boardService.RebuildAutoLinks(draft.board);
-        StampTime();
+        PushSelectionSnapshot(before);
+        CommitBoard();
         return true;
     }
 
@@ -162,18 +144,18 @@ public class RuneCraftEditor : MonoBehaviour {
         if (_selection.Count == 0)
             return false;
 
-        PushSnapshot();
+        var before = draft.board.Clone();
         var removedAny = false;
         for (var i = 0; i < _selection.Count; i++) {
             removedAny |= _boardService.RemoveGlyph(draft.board, _selection[i]);
         }
 
         if (!removedAny)
-            return UndoInternal();
+            return false;
 
-        _boardService.RebuildAutoLinks(draft.board);
+        PushSnapshot(before);
         _selection.Clear();
-        StampTime();
+        CommitBoard();
         return true;
     }
 
@@ -191,10 +173,9 @@ public class RuneCraftEditor : MonoBehaviour {
         EndSelectionDragMove();
 
         _redo.Push(draft.board.Clone());
-        draft.board = _undo.Pop().Clone();
-        _boardService.RebuildAutoLinks(draft.board);
+        draft.board = _undo.Pop();
         _selection.Clear();
-        StampTime();
+        CommitBoard();
         return true;
     }
 
@@ -205,10 +186,9 @@ public class RuneCraftEditor : MonoBehaviour {
         EndSelectionDragMove();
 
         _undo.Push(draft.board.Clone());
-        draft.board = _redo.Pop().Clone();
-        _boardService.RebuildAutoLinks(draft.board);
+        draft.board = _redo.Pop();
         _selection.Clear();
-        StampTime();
+        CommitBoard();
         return true;
     }
 
@@ -224,12 +204,11 @@ public class RuneCraftEditor : MonoBehaviour {
         }
         draft.board.radius = glyphCatalog.boardRadius;
         ValidateAndSanitizeBoard(draft.board);
-        _boardService.RebuildAutoLinks(draft.board);
         _undo.Clear();
         _redo.Clear();
         EndSelectionDragMove();
         _selection.Clear();
-        StampTime();
+        CommitBoard();
     }
 
     public void LoadDraftJson(string json) {
@@ -241,17 +220,11 @@ public class RuneCraftEditor : MonoBehaviour {
         return !_boardService.HasCycle(draft.board);
     }
 
-    public bool TryBuildSpell(out SpellDefinition spell, out string error) {
-        _boardService.RebuildAutoLinks(draft.board);
-        if (_spellAssembler.TryAssemble(draft.board, baseSpellTemplate, out spell, out error)) {
-            spell.spellName = draft.name;
-            var spellWords = draft.words.Split(",").Map(s => s.Trim()).Where(s => !string.IsNullOrEmpty(s)).ToArray();
-            spell.words = spellWords;
-            spell.wordsRu = spellWords;
-            return true;
-        }
+    public bool TryBuildSpell(out SpellDefinition spell, out string error, out string failedPlacementId) {
+        if (!_spellCompiler.TryCompile(draft, out spell, out error, out failedPlacementId))
+            return false;
 
-        return false;
+        return RuneSpellCompiler.TryToPayload(draft, out _, out error);
     }
 
     public bool TryCalculateSpellCost(out RuneSpellCostResult cost, out string error) {
@@ -259,18 +232,25 @@ public class RuneCraftEditor : MonoBehaviour {
         return _spellAssembler.TryCalculateMainChainCost(draft.board, out cost, out error);
     }
 
-    private bool UndoInternal() {
-        if (_undo.Count > 0) {
-            _redo.Push(draft.board.Clone());
-            draft.board = _undo.Pop().Clone();
-        }
-
-        return false;
+    /** Вызывать только после удачного действия, иначе отказ сотрет историю повтора */
+    private void PushSnapshot(RuneBoardData before) {
+        _undo.Push(before);
+        _redo.Clear();
     }
 
-    private void PushSnapshot() {
-        _undo.Push(draft.board.Clone());
-        _redo.Clear();
+    /** Одно перетаскивание - один шаг отмены */
+    private void PushSelectionSnapshot(RuneBoardData before) {
+        if (_selectionDragMoveActive && _selectionDragMoveSnapshotPushed)
+            return;
+
+        PushSnapshot(before);
+        _selectionDragMoveSnapshotPushed = _selectionDragMoveActive;
+    }
+
+    private void CommitBoard() {
+        _boardService.RebuildAutoLinks(draft.board);
+        BoardVersion++;
+        StampTime();
     }
 
     private void ValidateAndSanitizeBoard(RuneBoardData board) {
@@ -279,7 +259,7 @@ public class RuneCraftEditor : MonoBehaviour {
 
         for (var i = 0; i < board.glyphs.Count; i++) {
             var glyph = board.glyphs[i];
-            if (!glyphCatalog.items.Exists(g => g.enabled && g.glyphId == glyph.glyphId))
+            if (!glyphCatalog.items.Exists(g => g != null && g.enabled && g.glyphId == glyph.glyphId))
                 continue;
 
             var cells = new List<HexCoord>(_boardService.OccupiedCells(glyph));

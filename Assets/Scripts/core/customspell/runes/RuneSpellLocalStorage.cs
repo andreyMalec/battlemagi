@@ -34,11 +34,60 @@ public class RuneSpellLocalStorage {
 
     public string RootPath => _rootPath;
 
-    public bool Save(string spellName, RuneSpellDraft draft, string sourceFileName, out string savedFileName, out string error) {
+    /** Занято ли имя другим сохранением. sourceFileName - открытое сохранение, себе оно не мешает */
+    public bool IsNameTaken(string spellName, string sourceFileName) {
+        var targetName = SanitizeFileName(spellName);
+        if (string.IsNullOrWhiteSpace(targetName))
+            return false;
+        return !string.Equals(targetName, SanitizeFileName(sourceFileName), StringComparison.OrdinalIgnoreCase) &&
+               Directory.Exists(Path.Combine(_rootPath, targetName));
+    }
+
+    /** Само имя, если оно свободно, иначе с номером: NewSpell 2 */
+    public string GetFreeName(string spellName) {
+        if (!IsNameTaken(spellName, string.Empty))
+            return spellName;
+
+        var baseName = spellName;
+        var number = 2;
+        var space = spellName.LastIndexOf(' ');
+        if (space > 0 && int.TryParse(spellName.Substring(space + 1), out var lastNumber) && lastNumber > 1) {
+            baseName = spellName.Substring(0, space);
+            number = lastNumber + 1;
+        }
+
+        while (IsNameTaken($"{baseName} {number}", string.Empty)) {
+            number++;
+        }
+
+        return $"{baseName} {number}";
+    }
+
+    /**
+     * Сохранение sourceFileName под новым именем переименовывается.
+     * Если под этим именем есть другое сохранение, заменяется только оно и только с replaceExisting
+     */
+    public bool Save(
+        string spellName,
+        RuneSpellDraft draft,
+        string sourceFileName,
+        bool replaceExisting,
+        out string savedFileName,
+        out string error
+    ) {
         savedFileName = SanitizeFileName(spellName);
         if (string.IsNullOrWhiteSpace(savedFileName)) {
             error = "Spell name is empty";
             return false;
+        }
+
+        if (IsNameTaken(spellName, sourceFileName)) {
+            if (!replaceExisting) {
+                error = $"{savedFileName} already exists";
+                return false;
+            }
+
+            sourceFileName = string.Empty;
         }
 
         try {
@@ -275,9 +324,9 @@ public class RuneSpellLocalStorage {
             return;
 
         var fireBall = RuneSpellDefaults.FireBall();
-        Save(fireBall.name, fireBall, string.Empty, out _, out _);
+        Save(fireBall.name, fireBall, string.Empty, false, out _, out _);
         var forceBolt = RuneSpellDefaults.ForceBolt();
-        Save(forceBolt.name, forceBolt, string.Empty, out _, out _);
+        Save(forceBolt.name, forceBolt, string.Empty, false, out _, out _);
     }
 
     private bool IsStorageEmpty() {
