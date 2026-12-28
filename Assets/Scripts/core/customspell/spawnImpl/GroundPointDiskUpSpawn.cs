@@ -14,12 +14,23 @@ public class GroundPointDiskUpSpawn : ISpellSpawn, IDelayOriginRespect {
         var height = context.spawn.circleHeight;
 
         var firstBase = BaseContext(context, origin, isFirst: true);
-        var onFirst = ISpellSpawn.GroundPos(firstBase, firstBase.forward, out _, Vector3.down, layerMask: context.spawn.raycastMask);
+        var onFirst = ISpellSpawn.GroundPos(firstBase, firstBase.forward, out _, Vector3.down,
+            layerMask: context.spawn.raycastMask);
 
         for (int i = 0; i < count; i++) {
-            var baseCtx = origin == DelayOrigin.First
-                ? onFirst
-                : ISpellSpawn.GroundPos(BaseContext(context, origin, isFirst: false), context.forward, out _, Vector3.down, layerMask: context.spawn.raycastMask);
+            SpawnContext baseCtx;
+            if (origin == DelayOrigin.First) {
+                if (onFirst is null)
+                    continue;
+                baseCtx = onFirst;
+            } else {
+                var b = BaseContext(context, origin, isFirst: false);
+                var grounded = ISpellSpawn.GroundPos(b, b.forward, out _, Vector3.down,
+                    layerMask: context.spawn.raycastMask);
+                if (grounded is null)
+                    continue;
+                baseCtx = grounded;
+            }
 
             var offset = RandomInsideCircle(radius);
             var localOffset = new Vector3(offset.x, height, offset.y);
@@ -72,7 +83,12 @@ public class GroundPointDiskUpSpawn : ISpellSpawn, IDelayOriginRespect {
         var baseCtx = context.target != null
             ? context with { position = context.target.Position }
             : context;
-        var ground = ISpellSpawn.GroundPos(baseCtx, baseCtx.forward, out _, Vector3.down, layerMask: context.spawn.raycastMask);
+        var direction = context.target != null ? Vector3.down : context.forward;
+        var ground = ISpellSpawn.GroundPos(baseCtx, direction, out _, Vector3.down,
+            layerMask: context.spawn.raycastMask);
+        if (ground is null)
+            yield break;
+
         yield return ground;
 
         var height = context.spawn.circleHeight;

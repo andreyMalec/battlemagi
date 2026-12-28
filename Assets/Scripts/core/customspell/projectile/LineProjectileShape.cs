@@ -1,12 +1,13 @@
 using System.Collections.Generic;
-using Unity.Netcode;
 using UnityEngine;
 
 public class LineProjectileShape : IShape {
     private const int MaxHits = 16;
+    private const float SpellBroadphasePadding = 8f;
 
     private ISpellContext _context;
     private readonly RaycastHit[] _hits = new RaycastHit[MaxHits];
+    private readonly List<SpellInstance> _spellCandidates = new();
 
     public void Init(ISpellContext context) {
         _context = context;
@@ -70,6 +71,14 @@ public class LineProjectileShape : IShape {
                 bestDraggableHit = draggableHit;
             }
 
+            SpellInstance bestSpell = null;
+            Vector3 bestSpellPoint = default;
+            Vector3 bestSpellNormal = default;
+            if (_context.Spell.projectile.destroyIncomingSpells) {
+                TryGetClosestZoneSpellHit(_context, origin, newPos, direction, distance, ref bestDistance,
+                    ref bestSpell, ref bestSpellPoint, ref bestSpellNormal);
+            }
+
             if (bestDraggable != null) {
                 yield return new ShapeHit {
                     Target = bestDraggable.gameObject,
@@ -79,9 +88,65 @@ public class LineProjectileShape : IShape {
                 yield break;
             }
 
+            if (bestSpell != null) {
+                yield return new ShapeHit {
+                    Target = bestSpell.gameObject,
+                    Point = bestSpellPoint,
+                    Normal = bestSpellNormal
+                };
+                yield break;
+            }
+
             if (hasSolidHit) {
                 yield return new ShapeHit { Target = hit.collider.gameObject, Point = hit.point, Normal = hit.normal };
             }
+        }
+    }
+
+    private void TryGetClosestZoneSpellHit(
+        ISpellContext context,
+        Vector3 origin,
+        Vector3 newPos,
+        Vector3 direction,
+        float maxDistance,
+        ref float bestDistance,
+        ref SpellInstance bestSpell,
+        ref Vector3 bestPoint,
+        ref Vector3 bestNormal
+    ) {
+        var min = Vector3.Min(origin, newPos) - Vector3.one * SpellBroadphasePadding;
+        var max = Vector3.Max(origin, newPos) + Vector3.one * SpellBroadphasePadding;
+        WorldTargetIndex.GetSpellsInBounds(min, max, _spellCandidates);
+
+        for (var i = 0; i < _spellCandidates.Count; i++) {
+            var inst = _spellCandidates[i];
+            if (inst == null)
+                continue;
+            if (inst.Bind == null)
+                continue;
+
+            var targetContext = inst.Bind.Context;
+            if (targetContext == null)
+                continue;
+            if (targetContext == _context)
+                continue;
+            if (!targetContext.View.IsAlive)
+                continue;
+            if (targetContext.Spell.zone == null)
+                continue;
+            if (DamageRelationship.AreAllies(context, inst.OwnerId))
+                continue;
+
+            if (!TriggerZoneShapeBase.TryIntersectZone(targetContext, origin, direction, maxDistance,
+                    out var hitDistance, out var hitPoint, out var hitNormal))
+                continue;
+            if (hitDistance >= bestDistance)
+                continue;
+
+            bestDistance = hitDistance;
+            bestSpell = inst;
+            bestPoint = hitPoint;
+            bestNormal = hitNormal;
         }
     }
 

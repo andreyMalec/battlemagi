@@ -221,18 +221,9 @@ public class RuneCraftEditor : MonoBehaviour {
         draft = loadedDraft ?? new RuneSpellDraft();
         if (draft.board == null) {
             draft.board = new RuneBoardData();
-        } else {
-            var knownGlyphs = new List<RunePlacedGlyph>();
-            foreach (var glyph in draft.board.glyphs) {
-                if (glyphCatalog.items.Find(g => g.enabled && g.glyphId == glyph.glyphId) != null) {
-                    knownGlyphs.Add(glyph);
-                }
-            }
-
-            draft.board.glyphs = knownGlyphs;
         }
-
         draft.board.radius = glyphCatalog.boardRadius;
+        ValidateAndSanitizeBoard(draft.board);
         _boardService.RebuildAutoLinks(draft.board);
         _undo.Clear();
         _redo.Clear();
@@ -280,6 +271,52 @@ public class RuneCraftEditor : MonoBehaviour {
     private void PushSnapshot() {
         _undo.Push(draft.board.Clone());
         _redo.Clear();
+    }
+
+    private void ValidateAndSanitizeBoard(RuneBoardData board) {
+        var validGlyphs = new List<RunePlacedGlyph>();
+        var occupied = new HashSet<HexCoord>();
+
+        for (var i = 0; i < board.glyphs.Count; i++) {
+            var glyph = board.glyphs[i];
+            if (!glyphCatalog.items.Exists(g => g.enabled && g.glyphId == glyph.glyphId))
+                continue;
+
+            var cells = new List<HexCoord>(_boardService.OccupiedCells(glyph));
+
+            var outOfBounds = false;
+            foreach (var cell in cells) {
+                var aq = Math.Abs(cell.q);
+                var ar = Math.Abs(cell.r);
+                var as_ = Math.Abs(cell.s);
+                if (Math.Max(aq, Math.Max(ar, as_)) > board.radius) {
+                    outOfBounds = true;
+                    break;
+                }
+            }
+
+            if (outOfBounds)
+                continue;
+
+            var overlaps = false;
+            foreach (var cell in cells) {
+                if (occupied.Contains(cell)) {
+                    overlaps = true;
+                    break;
+                }
+            }
+
+            if (overlaps)
+                continue;
+
+            foreach (var cell in cells)
+                occupied.Add(cell);
+
+            validGlyphs.Add(glyph);
+        }
+
+        board.glyphs = validGlyphs;
+        board.links.Clear();
     }
 
     private void StampTime() {

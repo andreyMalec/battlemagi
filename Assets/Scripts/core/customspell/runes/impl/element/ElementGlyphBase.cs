@@ -11,18 +11,25 @@ public abstract class ElementGlyphBase : RuneGlyphDefinition {
     }
 
     protected virtual void ApplyProjectile(RuneGlyphContext ctx) {
+        ctx.workingSpell.damage.amount = projectileDamage;
     }
 
     protected virtual void ApplyArea(RuneGlyphContext ctx) {
     }
 
     protected virtual void ApplyExplosion(RuneGlyphContext ctx) {
+        ctx.workingSpell.damage.amount = areaDamage;
+        ctx.workingSpell.damage.tickInterval = areaDamageTickInterval;
     }
 
     protected virtual void ApplyCloud(RuneGlyphContext ctx) {
+        ctx.workingSpell.damage.amount = areaDamage * areaDamageTickInterval;
+        ctx.workingSpell.damage.tickInterval = areaDamageTickInterval;
     }
 
     protected virtual void ApplyPulse(RuneGlyphContext ctx) {
+        ctx.workingSpell.damage.amount = areaDamage;
+        ctx.workingSpell.damage.tickInterval = areaDamageTickInterval;
     }
 
     public override bool Apply(RuneGlyphContext ctx) {

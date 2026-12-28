@@ -26,7 +26,17 @@ public class Menu : MonoBehaviour {
     [Header("Character")]
     [SerializeField] private Transform avatarRoot;
 
+    [Header("Camera")]
+    [SerializeField] private Transform cameraRoot;
+
+    [SerializeField] private Transform cameraSit;
+    [SerializeField] private Transform cameraStand;
+    [SerializeField] private Transform cameraUp;
+    [SerializeField] private float cameraDuration = 50f;
+
     private State _state;
+    private Transform _cameraTarget;
+    private float _cameraElapsed;
 
     private enum State {
         Main,
@@ -39,18 +49,30 @@ public class Menu : MonoBehaviour {
 
     public void BackToMain() {
         _state = State.Main;
+        _cameraElapsed = 0f;
     }
 
     public void OpenFindLobby() {
         _state = State.FindLobby;
+        _cameraElapsed = 0f;
     }
 
     private void Awake() {
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
-        buttonRuneCraft.onClick.AddListener(() => _state = State.RuneCraft);
-        buttonSettings.onClick.AddListener(() => _state = State.Settings);
-        buttonCredits.onClick.AddListener(() => _state = State.Credits);
+        buttonRuneCraft.onClick.AddListener(() => {
+            _state = State.RuneCraft;
+            _cameraElapsed = 0f;
+        });
+        buttonSettings.onClick.AddListener(() => {
+            _state = State.Settings;
+            _cameraElapsed = 0f;
+        });
+        buttonCredits.onClick.AddListener(() => {
+            _state = State.Credits;
+            _cameraElapsed = 0f;
+        });
+        _cameraTarget = cameraSit;
     }
 
     private void Update() {
@@ -63,6 +85,8 @@ public class Menu : MonoBehaviour {
             !runeCraftState.GetComponentInChildren<RuneCraftUiController>().OnBackClicked()) {
             BackToMain();
         }
+
+        UpdateCamera();
     }
 
     private void FixedUpdate() {
@@ -90,15 +114,37 @@ public class Menu : MonoBehaviour {
         if (newValue && _state != State.Lobby) {
             StartCoroutine(UpdateAvatar(true));
             _state = State.Lobby;
+            _cameraElapsed = 0f;
         }
 
         if (!newValue && _state == State.Lobby) {
             StartCoroutine(UpdateAvatar(false));
             _state = State.Main;
+            _cameraElapsed = 0f;
         }
 
 
         lobbyMembers.RequestUpdate();
+    }
+
+    private void UpdateCamera() {
+        switch (_state) {
+            case State.Main:
+                _cameraTarget = cameraSit;
+                break;
+            case State.Lobby:
+                _cameraTarget = cameraStand;
+                break;
+            default:
+                _cameraTarget = cameraUp;
+                break;
+        }
+
+        cameraRoot.position =
+            Vector3.Lerp(cameraRoot.position, _cameraTarget.position, _cameraElapsed / cameraDuration);
+        cameraRoot.rotation =
+            Quaternion.Lerp(cameraRoot.rotation, _cameraTarget.rotation, _cameraElapsed / cameraDuration);
+        _cameraElapsed += Time.deltaTime;
     }
 
     private IEnumerator UpdateAvatar(bool up) {

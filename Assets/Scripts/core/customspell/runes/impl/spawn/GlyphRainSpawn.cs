@@ -7,6 +7,7 @@ public class GlyphRainSpawn : RuneGlyphDefinition {
 
     public float circleRadius = 2f;
     public float circleHeight = 2f;
+    public float multiInstanceDelay = 0.5f;
 
     public override bool Apply(RuneGlyphContext ctx) {
         ctx.workingSpell.spawn.spawnMode = SpawnMode.GroundPointDiskUp;
@@ -14,6 +15,8 @@ public class GlyphRainSpawn : RuneGlyphDefinition {
         ctx.workingSpell.spawn.circleHeight = circleHeight;
         ctx.workingSpell.spawn.preview = Preview.Disk;
         ctx.workingSpell.spawn.raycastMask = raycastMask;
+        ctx.workingSpell.spawn.multiInstanceDelay = multiInstanceDelay;
+        ctx.workingSpell.spawn.delayOrigin = DelayOrigin.First;
 
         return true;
     }

@@ -11,14 +11,13 @@ public class GlyphAir : ElementGlyphBase {
     public float bulletSlowMultiplier = 0.25f;
 
     protected override void ApplyProjectile(RuneGlyphContext ctx) {
+        base.ApplyProjectile(ctx);
         var knockback = CreateInstance<KnockbackDefinition>();
         knockback.mode = SpellKnockbackMode.Impulse;
         knockback.impulse = projectileImpulse;
         knockback.canHitAllies = false;
         knockback.vectorMode = SpellKnockbackVectorMode.AwayFromPoint;
         ctx.workingSpell.knockback = knockback;
-
-        ctx.workingSpell.damage.amount = projectileDamage;
     }
 
     protected override void ApplyArea(RuneGlyphContext ctx) {
@@ -36,39 +35,33 @@ public class GlyphAir : ElementGlyphBase {
     }
 
     protected override void ApplyExplosion(RuneGlyphContext ctx) {
+        base.ApplyExplosion(ctx);
         var knockback = CreateInstance<KnockbackDefinition>();
         knockback.mode = SpellKnockbackMode.Impulse;
         knockback.canHitAllies = true;
         knockback.impulse = areaImpulse;
         knockback.vectorMode = SpellKnockbackVectorMode.AwayFromPoint;
         ctx.workingSpell.knockback = knockback;
-
-        ctx.workingSpell.damage.amount = areaDamage;
-        ctx.workingSpell.damage.tickInterval = areaDamageTickInterval;
     }
 
     protected override void ApplyCloud(RuneGlyphContext ctx) {
+        base.ApplyCloud(ctx);
         var knockback = CreateInstance<KnockbackDefinition>();
         knockback.mode = SpellKnockbackMode.Continuous;
-        knockback.canHitAllies = true;
+        knockback.canHitAllies = false;
         knockback.forcePerSecond = areaForce;
         knockback.duration = 0.2f;
         knockback.vectorMode = SpellKnockbackVectorMode.TowardPointAndUp;
         ctx.workingSpell.knockback = knockback;
-
-        ctx.workingSpell.damage.amount = areaDamage * areaDamageTickInterval;
-        ctx.workingSpell.damage.tickInterval = areaDamageTickInterval;
     }
 
     protected override void ApplyPulse(RuneGlyphContext ctx) {
+        base.ApplyPulse(ctx);
         var knockback = CreateInstance<KnockbackDefinition>();
         knockback.mode = SpellKnockbackMode.Impulse;
-        knockback.canHitAllies = true;
+        knockback.canHitAllies = false;
         knockback.impulse = areaImpulse;
         knockback.vectorMode = SpellKnockbackVectorMode.TowardPoint;
         ctx.workingSpell.knockback = knockback;
-
-        ctx.workingSpell.damage.amount = areaDamage;
-        ctx.workingSpell.damage.tickInterval = areaDamageTickInterval;
     }
 }

@@ -129,6 +129,8 @@ public class RuneSpellLocalStorage {
     }
 
     public List<RuneSpellSaveInfo> List() {
+        EnsureDefaultSavesIfEmpty();
+
         var saves = new List<RuneSpellSaveInfo>();
         if (!Directory.Exists(_rootPath))
             return saves;
@@ -155,6 +157,35 @@ public class RuneSpellLocalStorage {
 
         saves.Sort((a, b) => b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc));
         return saves;
+    }
+
+    public bool Delete(string fileName, out string error) {
+        error = string.Empty;
+        if (string.IsNullOrWhiteSpace(fileName)) {
+            error = "Save file name is empty";
+            return false;
+        }
+
+        try {
+            var sanitized = SanitizeFileName(fileName);
+            var folderPath = Path.Combine(_rootPath, sanitized);
+            if (Directory.Exists(folderPath)) {
+                Directory.Delete(folderPath, true);
+                return true;
+            }
+
+            var legacyFilePath = Path.Combine(_rootPath, sanitized);
+            if (File.Exists(legacyFilePath)) {
+                File.Delete(legacyFilePath);
+                return true;
+            }
+
+            error = "Save not found";
+            return false;
+        } catch (Exception ex) {
+            error = ex.Message;
+            return false;
+        }
     }
 
     public bool SetSelectedForLoadout(string fileName, bool isSelectedForLoadout, out string error) {
@@ -237,6 +268,28 @@ public class RuneSpellLocalStorage {
         } catch (Exception) {
             return null;
         }
+    }
+
+    private void EnsureDefaultSavesIfEmpty() {
+        if (!IsStorageEmpty())
+            return;
+
+        var fireBall = RuneSpellDefaults.FireBall();
+        Save(fireBall.name, fireBall, string.Empty, out _, out _);
+        var forceBolt = RuneSpellDefaults.ForceBolt();
+        Save(forceBolt.name, forceBolt, string.Empty, out _, out _);
+    }
+
+    private bool IsStorageEmpty() {
+        if (!Directory.Exists(_rootPath))
+            return true;
+
+        var directories = Directory.GetDirectories(_rootPath);
+        if (directories.Length > 0)
+            return false;
+
+        var files = Directory.GetFiles(_rootPath);
+        return files.Length == 0;
     }
 
     private static RuneSpellGridData CreateGridData(RuneBoardData board) {

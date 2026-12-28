@@ -304,7 +304,7 @@ public class SpellInstance : MonoBehaviour, ITarget {
             instance.TickFixed(deltaTime);
         }
 
-        UpdateAudioGroups();
+        // UpdateAudioGroups(); TODO баги с позиционированием при уничтожении
 
         SpellMetrics.FlushIfNeeded();
     }

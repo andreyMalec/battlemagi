@@ -67,6 +67,7 @@ public class ProjectileDefinition : ScriptableObject, IValidate {
     [Header("On Hit effects")]
     public bool echoOnHit;
     public bool spawnInHit;
+    public bool destroyIncomingSpells;
 
     [Header("Spawned Spells")]
     public SpellDefinition onHitSpawn;

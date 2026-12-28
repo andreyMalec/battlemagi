@@ -65,12 +65,16 @@ public interface ISpellSpawn {
         var mask = layerMask == default ? context.spell.defaultRaycast : layerMask;
 
         if (Physics.Raycast(origin - direction * 0.1f, direction, out var hit, maxDistance, mask)) {
-            if (secondDirection != Vector3.zero) {
+            if (secondDirection != default) {
                 origin = hit.point + hit.normal * 0.1f;
-                if (Physics.Raycast(origin, Vector3.down, out var hit2, maxDistance, context.spell.defaultRaycast)) {
+                var second = secondDirection.normalized;
+                if (Physics.Raycast(origin - second * 0.1f, second, out var hit2, maxDistance, mask)) {
                     hitInfo = hit2;
                     return FromHit(context, hit2, direction);
                 }
+
+                hitInfo = new RaycastHit();
+                return null;
             }
 
             hitInfo = hit;
@@ -86,7 +90,7 @@ public interface ISpellSpawn {
                 return context with {
                     position = hitInfo.point,
                     rotation = Quaternion.identity,
-                };;
+                };
             }
             
             hitInfo = new RaycastHit();

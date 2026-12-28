@@ -115,7 +115,8 @@ public class InGameMenu : MonoBehaviour {
             ToggleMenu();
         }
 
-        if (_state == State.Main && Input.GetKeyDown(openEditorKey) && CanOpenEditor) {
+        if (_state == State.Main && Input.GetKeyDown(openEditorKey) && !Input.GetKey(KeyCode.LeftControl) &&
+            CanOpenEditor) {
             ToggleMenu();
             _state = State.RuneCraft;
 
@@ -123,7 +124,8 @@ public class InGameMenu : MonoBehaviour {
             foreach (var player in players) {
                 player.SetDisablePlayer(true);
             }
-        } else if (_state == State.RuneCraft && Input.GetKeyDown(openEditorKey) && CanOpenEditor &&
+        } else if (_state == State.RuneCraft && Input.GetKeyDown(openEditorKey) && !Input.GetKey(KeyCode.LeftControl) &&
+                   CanOpenEditor &&
                    stateRuneCraft.GetComponentInChildren<RuneCraftUiController>().InputFocused == false) {
             ToggleMenu();
         }

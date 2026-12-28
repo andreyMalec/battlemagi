@@ -8,11 +8,11 @@ public class GlyphDirt : ElementGlyphBase {
 
     protected override void ApplyBase(RuneGlyphContext ctx) {
         var effect = CreateInstance<EffectDefinition>();
-        var bulletSlow = CreateInstance<RootEffect>();
-        bulletSlow.effectName = "GlyphDirt Root";
-        bulletSlow.canSelfRoot = false;
-        bulletSlow.duration = rootDuration;
-        effect.effect = bulletSlow;
+        var root = CreateInstance<RootEffect>();
+        root.effectName = "GlyphDirt Root";
+        root.canSelfRoot = false;
+        root.duration = rootDuration;
+        effect.effect = root;
         effect.oneShot = true;
         effect.target = EffectTarget.Enemies;
         effect.type = StatusEffectType.Rooted;

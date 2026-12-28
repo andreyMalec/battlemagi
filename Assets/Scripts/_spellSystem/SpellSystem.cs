@@ -650,6 +650,8 @@ public class SpellSystem {
             actions.Add(new ProjectileStatusEffectAction());
         if (def.echoOnHit)
             actions.Add(new EchoOnHitAction());
+        if (def.destroyIncomingSpells)
+            actions.Add(new KillOnHitAction());
         return actions;
     }
 

@@ -313,6 +313,11 @@ public static class SpellTags {
             }
         }
 
+        if (spell.projectile != null) {
+            if (spell.projectile.destroyIncomingSpells)
+                targets.Add(R.String("Enemy Spells"));
+        }
+
         if (spell.zone != null) {
             if (spell.zone.destroyIncomingSpells)
                 targets.Add(R.String("Enemy Spells"));
@@ -332,6 +337,7 @@ public static class SpellTags {
 
         if (spell.effects != null && spell.effects.Count > 0) {
             foreach (var effect in spell.effects) {
+                if (effect == null) continue;
                 if (effect.target.HasFlag(EffectTarget.Allies))
                     targets.Add(R.String("Allies"));
                 if (effect.target.HasFlag(EffectTarget.Enemies))

@@ -13,12 +13,16 @@ MonoBehaviour:
   m_Name: InstantSpawn
   m_EditorClassIdentifier: Assembly-CSharp::GlyphInstantSpawn
   glyphId: InstantSpawn
+  enabled: 1
   displayName: InstantSpawn
   glyphType: 3
   outputSide: 0
-  glyphTags: 
-  requiredTags: 
-  forbiddenTags: 
+  baseCost: 1
+  repeatCostPercent: 0
+  glyphTags:
+  - {fileID: 11400000, guid: 44d186626a43b8c4f901162a224c42fd, type: 2}
+  requiredTags: []
+  forbiddenTags: []
   shape:
   - q: 0
     r: 0
