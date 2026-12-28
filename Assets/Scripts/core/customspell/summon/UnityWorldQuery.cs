@@ -62,6 +62,7 @@ public class UnityWorldQuery : IWorldQuery {
                 var caster = _nearbyCasters[i];
                 if (caster == null) continue;
                 if (caster.gameObject == null) continue;
+                if (caster.IsDead) continue;
 
                 AddCandidate(caster.gameObject, caster, pos, radiusSqr);
             }

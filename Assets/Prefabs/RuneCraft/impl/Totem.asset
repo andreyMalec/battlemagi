@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e737730ec3244041b29a08cea3e4adf7, type: 3}
+  m_Name: Totem
+  m_EditorClassIdentifier: Assembly-CSharp::GlyphTotem
+  glyphId: Totem
+  enabled: 1
+  displayName: Totem
+  glyphType: 0
+  outputSide: 2
+  baseCost: 1
+  repeatCostPercent: 0
+  glyphTags:
+  - {fileID: 11400000, guid: c4aa3d8ef138f2e4fa9eb899164b29d4, type: 2}
+  - {fileID: 11400000, guid: ead774602a5266949b10a7ccc924eed2, type: 2}
+  requiredTags: []
+  forbiddenTags: []
+  shape:
+  - q: 0
+    r: -2
+  - q: 0
+    r: -1
+  - q: 0
+    r: 0
+  - q: 0
+    r: 1
+  - q: -1
+    r: 1
+  - q: 1
+    r: 1
+  lifetime: 10
+  scale: 1
+  groundMask:
+    serializedVersion: 2
+    m_Bits: 64
+  raycastMaxDistance: 15
+  arcAngleStep: 30
+  instanceLimit: 3

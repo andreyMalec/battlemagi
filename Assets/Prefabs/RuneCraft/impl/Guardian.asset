@@ -1,0 +1,52 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6d696f6f669b4dd8b6fa53a6255529f4, type: 3}
+  m_Name: Guardian
+  m_EditorClassIdentifier: Assembly-CSharp::GlyphGuardian
+  glyphId: Guardian
+  enabled: 1
+  displayName: Guardian
+  glyphType: 0
+  outputSide: 0
+  baseCost: 1
+  repeatCostPercent: 0
+  glyphTags:
+  - {fileID: 11400000, guid: c4aa3d8ef138f2e4fa9eb899164b29d4, type: 2}
+  - {fileID: 11400000, guid: ce1723c0c921434ea3f4c5c73b5e3488, type: 2}
+  requiredTags: []
+  forbiddenTags: []
+  shape:
+  - q: 1
+    r: 0
+  - q: 0
+    r: 0
+  - q: -1
+    r: 0
+  - q: 0
+    r: -1
+  - q: 1
+    r: -1
+  - q: -1
+    r: 1
+  - q: 0
+    r: 1
+  lifetime: 20
+  scale: 1
+  groundMask:
+    serializedVersion: 2
+    m_Bits: 64
+  raycastMaxDistance: 15
+  arcAngleStep: 30
+  instanceLimit: 3
+  sensorRadius: 7
+  moveSpeed: 9
+  groundOffset: 0.05

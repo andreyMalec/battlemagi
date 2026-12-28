@@ -50,6 +50,10 @@ public class DefaultSpells : MonoBehaviour {
         if (!names.Contains(runtimeName))
             names.Add(runtimeName);
 
+        RegisterNestedSpells(steamId, spell);
+    }
+
+    private static void RegisterNestedSpells(ulong steamId, SpellDefinition spell) {
         RegisterRuntimeSubSpell(steamId, spell?.projectile?.atMaxDistanceSpawn);
         RegisterRuntimeSubSpell(steamId, spell?.projectile?.atStepDistanceSpawn);
         RegisterRuntimeSubSpell(steamId, spell?.projectile?.onHitSpawn);
@@ -68,6 +72,8 @@ public class DefaultSpells : MonoBehaviour {
         RegisterRuntimeSubSpell(steamId, spell?.beam?.onLifetimeEndSpawn);
         RegisterRuntimeSubSpell(steamId, spell?.beam?.onLifetimeHalfSpawn);
         RegisterRuntimeSubSpell(steamId, spell?.beam?.onHitSpawnZone);
+
+        RegisterRuntimeSubSpell(steamId, spell?.summon?.mainSpell);
     }
 
     public static void RegisterRuntimeSubSpell(ulong steamId, SpellDefinition spell) {
@@ -85,6 +91,8 @@ public class DefaultSpells : MonoBehaviour {
 
         if (!names.Contains(runtimeName))
             names.Add(runtimeName);
+
+        RegisterNestedSpells(steamId, spell);
     }
 
     public static void ClearRuntimeSpells(ulong steamId) {

@@ -34,8 +34,9 @@ public class SummonBind<TContext> : ISpellBind
             Caster = caster,
             OwnerId = context.OwnerId,
             Stats = view.Stats.System,
-            Self = view.transform,
-            HomePosition = view.transform.position,
+            // Двигаем корень, а не визуал: по сети синхронизируется только он
+            Self = view.transform.parent,
+            HomePosition = view.transform.parent.position,
             Commands = _commands,
             World = new UnityWorldQuery()
         };
@@ -46,7 +47,7 @@ public class SummonBind<TContext> : ISpellBind
         _core.Tick(deltaTime);
 
         try {
-            _ai.HomePosition = _context.Caster?.Origin ?? _ai.Self.position;
+            _ai.HomePosition = _context.Caster != null ? _context.Caster.Origin : _ai.Self.position;
         } catch (Exception) {
             _ai.HomePosition = _ai.Self.position;
         }

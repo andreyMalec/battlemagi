@@ -18,7 +18,8 @@ public class Raven : MonoBehaviour {
 
     private void Awake() {
         _anim = GetComponent<Animator>();
-        _anim.applyRootMotion = true;
+        // Положением управляет призыв, анимация не должна уводить визуал от корня
+        _anim.applyRootMotion = false;
 
         _flyStateHash = Animator.StringToHash("Base Layer.fly");
         _flyingDirectionHash = Animator.StringToHash("flyingDirectionX");

@@ -228,4 +228,14 @@ MonoBehaviour:
     tags:
     - {fileID: 11400000, guid: a110e1ed6e43bda40b608cb137d59df3, type: 2}
     - {fileID: 11400000, guid: b3cde20bbf6c928498ff46a81cf35043, type: 2}
-  lastTagId: 37
+  - name: Familiar
+    prefab: {fileID: 100124, guid: a1895bf33123195409e06ddd63057cc3, type: 3}
+    inHand: {fileID: 0}
+    tags:
+    - {fileID: 11400000, guid: 5ca0e3e4057047babe600ff042b5fa61, type: 2}
+  - name: Guardian
+    prefab: {fileID: 7354784787554302670, guid: 2ed14991dbcd4f30971656a74db3203c, type: 3}
+    inHand: {fileID: 0}
+    tags:
+    - {fileID: 11400000, guid: ce1723c0c921434ea3f4c5c73b5e3488, type: 2}
+  lastTagId: 39

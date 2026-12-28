@@ -24,6 +24,11 @@ public abstract class RuneGlyphDefinition : ScriptableObject {
         return cells;
     }
 
+    /**
+     * Руна ядра, которая принимает на вход другое ядро: собранное из него заклинание приходит в ctx.nestedSpell
+     */
+    public virtual bool RequiresSpellInput => false;
+
     public abstract bool Apply(RuneGlyphContext ctx);
 
 #if UNITY_EDITOR
