@@ -79,6 +79,10 @@ public enum TestCheckKind {
     DarknessAtLeast = 18,
     DarknessAtMost = 19,
 
+    /** Множитель разброса прицела бота. Если участник - игрок, проверка пропускается */
+    BotSpreadAtLeast = 50,
+    BotSpreadAtMost = 51,
+
     Dead = 20,
     Alive = 21,
 
@@ -102,7 +106,10 @@ public class TestCheck {
     public SpellDefinition spell;
 
     public bool MustHold => kind is TestCheckKind.HealthDropAtMost or TestCheckKind.ManaKept or TestCheckKind.NoEffect
-        or TestCheckKind.NotFrozen or TestCheckKind.NotRooted or TestCheckKind.DarknessAtMost or TestCheckKind.Alive;
+        or TestCheckKind.NotFrozen or TestCheckKind.NotRooted or TestCheckKind.DarknessAtMost or TestCheckKind.BotSpreadAtMost
+        or TestCheckKind.Alive;
+
+    public bool BotOnly => kind is TestCheckKind.BotSpreadAtLeast or TestCheckKind.BotSpreadAtMost;
 }
 
 [Serializable]

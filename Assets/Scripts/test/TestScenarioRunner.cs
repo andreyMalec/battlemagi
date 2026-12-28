@@ -211,7 +211,8 @@ public class TestScenarioRunner : NetworkBehaviour {
     }
 
     private IEnumerator Verify(TestStep step, Snapshot[] before) {
-        var pending = new List<TestCheck>(step.checks);
+        var pending = step.checks.FindAll(it =>
+            !it.BotOnly || before[(int)it.role].participant?.GetComponent<BotCombatController>() != null);
         var elapsed = 0f;
         while (pending.Count > 0) {
             for (var i = pending.Count - 1; i >= 0; i--) {
@@ -297,6 +298,10 @@ public class TestScenarioRunner : NetworkBehaviour {
             TestCheckKind.ChillAtLeast => state.Chill.Value >= check.value,
             TestCheckKind.DarknessAtLeast => state.Darkness.Value >= check.value,
             TestCheckKind.DarknessAtMost => state.Darkness.Value <= check.value,
+            TestCheckKind.BotSpreadAtLeast =>
+                participant.GetComponent<BotCombatController>().AimSpread >= check.value,
+            TestCheckKind.BotSpreadAtMost =>
+                participant.GetComponent<BotCombatController>().AimSpread <= check.value,
             TestCheckKind.Dead => damageable.IsDead,
             TestCheckKind.Alive => damageable.IsAlive,
             TestCheckKind.MovedCloser => before.distance - Distance(before) >= check.value,
@@ -358,6 +363,8 @@ public class TestScenarioRunner : NetworkBehaviour {
             TestCheckKind.ChillAtLeast => $"холод не меньше {check.value:0}",
             TestCheckKind.DarknessAtLeast => $"тьма не меньше {check.value:0}",
             TestCheckKind.DarknessAtMost => $"тьма не больше {check.value:0}",
+            TestCheckKind.BotSpreadAtLeast => $"разброс бота не меньше x{check.value:0.#}",
+            TestCheckKind.BotSpreadAtMost => $"разброс бота не больше x{check.value:0.#}",
             TestCheckKind.Dead => "мертв",
             TestCheckKind.Alive => "жив",
             TestCheckKind.MovedCloser => $"приблизился хотя бы на {check.value:0.#} м",

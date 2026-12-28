@@ -27,6 +27,8 @@ public class BotCombatController : MonoBehaviour {
     [SerializeField] private float noLosRepathInterval = 0.35f;
     [SerializeField] private float noSpellChaseDistance = 5f;
     [SerializeField] [Range(0.1f, 1f)] private float targetBodyHeightFactor = 0.75f;
+    [Tooltip("Во сколько раз растет разброс прицела, когда тьма накоплена до 100")]
+    [SerializeField] [Min(1f)] private float darknessSpreadMultiplier = 4f;
     [SerializeField] private float switchSpellDelay = 2f;
     [SerializeField] private float castPrepareDelay = 0.5f;
     [SerializeField] private float lostTargetReacquireDelay = 2f;
@@ -42,6 +44,7 @@ public class BotCombatController : MonoBehaviour {
     private SpellCasterPlayer _caster;
     private ParticipantIdentity _selfIdentity;
     private Damageable _damageable;
+    private StateController _stateController;
     private BotSpellDecisionEngine _decisionEngine;
 
     private readonly List<SpellWeights> _spells = new();
@@ -78,6 +81,9 @@ public class BotCombatController : MonoBehaviour {
     private readonly RaycastHit[] _sightHits = new RaycastHit[16];
 
     public bool HasCombatTarget => IsTargetValid(_target) || IsTargetValid(_preparedTarget);
+
+    /** Множитель разброса прицела. Растет с тьмой, как затемнение экрана у игрока */
+    public float AimSpread => Mathf.Lerp(1f, darknessSpreadMultiplier, _stateController.Darkness.Value / 100f);
 
     public bool ShouldHoldCombat {
         get {
@@ -120,6 +126,7 @@ public class BotCombatController : MonoBehaviour {
         _caster = GetComponent<SpellCasterPlayer>();
         _selfIdentity = GetComponent<ParticipantIdentity>();
         _damageable = GetComponent<Damageable>();
+        _stateController = GetComponent<StateController>();
         _decisionEngine = new BotSpellDecisionEngine(decisionWeights);
         isServer = Ctx.NetManager.IsServer;
     }
@@ -360,7 +367,9 @@ public class BotCombatController : MonoBehaviour {
         _currentTargetPosition = BallisticCastTargetBuilder.GetAimPoint(_target, targetBodyHeightFactor);
         _currentToTarget = _currentTargetPosition - transform.position;
         _currentPlanarDistance = new Vector2(_currentToTarget.x, _currentToTarget.z).magnitude;
-        _movement.SetLookDirection(_currentTargetPosition - _caster.Origin);
+        // Видимость цели проверяется по точке без влияния тьмы, иначе бот терял бы цель и уходил в обход
+        var lookPoint = BallisticCastTargetBuilder.GetAimPoint(_target, targetBodyHeightFactor, AimSpread);
+        _movement.SetLookDirection(lookPoint - _caster.Origin);
         if (UpdateTargetVisibility(_currentTargetPosition, _currentToTarget))
             return true;
 
@@ -535,7 +544,7 @@ public class BotCombatController : MonoBehaviour {
     }
 
     private ITarget BuildCastTarget(SpellDefinition spell, ITarget target) {
-        return BallisticCastTargetBuilder.Build(_caster, target, spell, targetBodyHeightFactor);
+        return BallisticCastTargetBuilder.Build(_caster, target, spell, targetBodyHeightFactor, AimSpread);
     }
 
     private bool TryChooseSpell(

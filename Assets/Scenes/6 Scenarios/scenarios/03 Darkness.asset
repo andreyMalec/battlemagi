@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: 03 Darkness
   m_EditorClassIdentifier: Assembly-CSharp::TestScenario
   title: "\u0422\u044c\u043c\u0430 (\u0440\u0443\u043d\u0430 Shadow)"
-  description: "\u0427\u0435\u0442\u044b\u0440\u0435 \u043f\u043e\u0440\u0446\u0438\u0438 \u0442\u044c\u043c\u044b: \u044d\u043a\u0440\u0430\u043d B \u0442\u0435\u043c\u043d\u0435\u0435\u0442, \u0437\u0430\u0442\u0435\u043c \u0441\u0432\u0435\u0442\u043b\u0435\u0435\u0442."
+  description: "\u0427\u0435\u0442\u044b\u0440\u0435 \u043f\u043e\u0440\u0446\u0438\u0438 \u0442\u044c\u043c\u044b: \u044d\u043a\u0440\u0430\u043d B \u0442\u0435\u043c\u043d\u0435\u0435\u0442, \u0437\u0430\u0442\u0435\u043c \u0441\u0432\u0435\u0442\u043b\u0435\u0435\u0442. \u0423 \u0431\u043e\u0442\u0430 \u0432\u043c\u0435\u0441\u0442\u043e \u044d\u0442\u043e\u0433\u043e \u0440\u0430\u0441\u0442\u0435\u0442 \u0440\u0430\u0437\u0431\u0440\u043e\u0441."
   distance: 8
   immortal: 1
   steps:
@@ -29,6 +29,11 @@ MonoBehaviour:
     - kind: 18
       role: 1
       value: 30
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+    - kind: 50
+      role: 1
+      value: 1.9
       effect: {fileID: 0}
       spell: {fileID: 0}
   - delay: 0.8
@@ -73,6 +78,11 @@ MonoBehaviour:
       value: 105
       effect: {fileID: 0}
       spell: {fileID: 0}
+    - kind: 50
+      role: 1
+      value: 3.9
+      effect: {fileID: 0}
+      spell: {fileID: 0}
   - delay: 4
     action: 10
     target: 1
@@ -85,5 +95,24 @@ MonoBehaviour:
     - kind: 19
       role: 1
       value: 100
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+  - delay: 9
+    action: 10
+    target: 1
+    value: 0
+    effect: {fileID: 0}
+    spell: {fileID: 0}
+    note: "\u0422\u044c\u043c\u0430 \u0437\u0430\u043a\u043e\u043d\u0447\u0438\u043b\u0430\u0441\u044c"
+    window: 0
+    checks:
+    - kind: 19
+      role: 1
+      value: 1
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+    - kind: 51
+      role: 1
+      value: 1.1
       effect: {fileID: 0}
       spell: {fileID: 0}
