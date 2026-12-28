@@ -24,62 +24,99 @@ MonoBehaviour:
     effect: {fileID: 0}
     spell: {fileID: 11400000, guid: 4c479c57913ccd44c977e389d0ca1834, type: 2}
     note: "\u041a\u0430\u0441\u0442"
-    window: 3
+    window: 4
     checks:
     - kind: 4
       role: 0
       value: 30
       effect: {fileID: 0}
       spell: {fileID: 0}
+    - kind: 0
+      role: 1
+      value: 5
+      effect: {fileID: 0}
+      spell: {fileID: 0}
   - delay: 1.5
+    action: 0
+    target: 1
+    value: 100
+    effect: {fileID: 0}
+    spell: {fileID: 0}
+    note: 
+    window: 0
+    checks: []
+  - delay: 0
     action: 7
     target: 0
     value: 0
     effect: {fileID: 0}
     spell: {fileID: 11400000, guid: 4c479c57913ccd44c977e389d0ca1834, type: 2}
     note: "\u042d\u0445\u043e 1"
-    window: 2.5
+    window: 3
     checks:
     - kind: 5
       role: 0
       value: 0
       effect: {fileID: 0}
       spell: {fileID: 0}
-    - kind: 41
-      role: 0
-      value: 0
+    - kind: 0
+      role: 1
+      value: 5
       effect: {fileID: 0}
-      spell: {fileID: 11400000, guid: 4c479c57913ccd44c977e389d0ca1834, type: 2}
-  - delay: 1.5
+      spell: {fileID: 0}
+  - delay: 1
+    action: 0
+    target: 1
+    value: 100
+    effect: {fileID: 0}
+    spell: {fileID: 0}
+    note: 
+    window: 0
+    checks: []
+  - delay: 0
     action: 7
     target: 0
     value: 0
     effect: {fileID: 0}
     spell: {fileID: 11400000, guid: 4c479c57913ccd44c977e389d0ca1834, type: 2}
     note: "\u042d\u0445\u043e 2"
-    window: 2.5
+    window: 3
     checks:
     - kind: 5
       role: 0
       value: 0
       effect: {fileID: 0}
       spell: {fileID: 0}
-    - kind: 41
-      role: 0
-      value: 0
+    - kind: 0
+      role: 1
+      value: 5
       effect: {fileID: 0}
-      spell: {fileID: 11400000, guid: 4c479c57913ccd44c977e389d0ca1834, type: 2}
-  - delay: 1.5
+      spell: {fileID: 0}
+  - delay: 1
+    action: 0
+    target: 1
+    value: 100
+    effect: {fileID: 0}
+    spell: {fileID: 0}
+    note: 
+    window: 0
+    checks: []
+  - delay: 0
     action: 7
     target: 0
     value: 0
     effect: {fileID: 0}
     spell: {fileID: 11400000, guid: 4c479c57913ccd44c977e389d0ca1834, type: 2}
     note: "\u042d\u0445\u043e \u0437\u0430\u043a\u043e\u043d\u0447\u0438\u043b\u043e\u0441\u044c"
-    window: 3
+    window: 4
     checks:
     - kind: 4
       role: 0
       value: 30
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+    - kind: 0
+      role: 1
+      value: 5
       effect: {fileID: 0}
       spell: {fileID: 0}

@@ -14,7 +14,7 @@ public class TestScenarioRunner : NetworkBehaviour {
     private const float RespawnTimeout = 10f;
     private const float StatePublishInterval = 0.2f;
     private const int MaxLogLines = 14;
-    private const float AimTime = 0.4f;
+    private const float CastDelay = 0.5f;
     private const string DamageSource = "Test";
 
     public static TestScenarioRunner Instance { get; private set; }
@@ -328,10 +328,12 @@ public class TestScenarioRunner : NetworkBehaviour {
         if (before.participant != null) {
             var damageable = before.participant.GetComponent<Damageable>();
             var mana = before.participant.GetComponent<SpellCasterPlayer>().Mana;
+            var state = before.participant.GetComponent<StateController>();
             actual = $"HP {before.health:0} → {damageable.Health.Health:0}, " +
                      $"броня {before.armor:0} → {damageable.Armor.Armor:0}, " +
                      $"мана {before.mana:0} → {mana.Mana:0}, " +
-                     $"дистанция {before.distance:0.0} → {Distance(before):0.0}";
+                     $"дистанция {before.distance:0.0} → {Distance(before):0.0}, " +
+                     $"холод {state.Chill.Value:0}, тьма {state.Darkness.Value:0}";
         }
 
         Fail($"ожидалось {expected} ({actual})");
@@ -538,7 +540,7 @@ public class TestScenarioRunner : NetworkBehaviour {
         var caster = bot.GetComponent<SpellCasterPlayer>();
         if (target != null) {
             bot.GetComponent<BotMovement>().SetLookDirection(aimPoint - caster.Origin);
-            yield return new WaitForSeconds(AimTime);
+            yield return new WaitForSeconds(CastDelay);
             if (bot == null) yield break;
         }
 
@@ -554,13 +556,20 @@ public class TestScenarioRunner : NetworkBehaviour {
     }
 
     private IEnumerator CastOwner(string spellName, TestRole role, bool aim, Vector3 aimPoint) {
-        // Заклинание появляется по повороту серверной копии игрока, даем ему синхронизироваться
-        if (aim && Player.local != null) {
-            Player.local.GetComponent<FirstPersonLook>().LookAt(aimPoint);
-            yield return new WaitForSeconds(AimTime);
+        var spell = DefaultSpells.Resolve(spellName);
+        if (Player.local != null && spell != null) {
+            if (aim) Player.local.GetComponent<FirstPersonLook>().LookAt(aimPoint);
+
+            var caster = Player.local.GetComponent<SpellCasterPlayer>();
+            if (caster.enabled && !caster.Channeling && !caster.Charging)
+                caster.SelectSpell(spell);
+
+            // Как и при ручном касте, сначала заклинание готовится: анимация некоторых кастов (Air Bullet)
+            // запускается только из позы ожидания. За это же время поворот игрока доходит до сервера,
+            // а заклинание появляется именно по нему
+            yield return new WaitForSeconds(CastDelay);
         }
 
-        var spell = DefaultSpells.Resolve(spellName);
         CastResultRpc(role, spellName, Player.local != null && spell != null &&
                                        Player.local.GetComponent<SpellCasterPlayer>().CastScripted(spell));
     }

@@ -23,7 +23,7 @@ MonoBehaviour:
     value: 0
     effect: {fileID: 0}
     spell: {fileID: 11400000, guid: c8ba8d225ad32144195361c0cc390e0d, type: 2}
-    note: "\u041b\u0443\u0447 \u0432\u0438\u0434\u0435\u043d \u043e\u0431\u043e\u0438\u043c"
+    note: "\u041b\u0443\u0447 \u0432\u0438\u0434\u0435\u043d \u043e\u0431\u043e\u0438\u043c, A \u0437\u0430\u043c\u0435\u0434\u043b\u0435\u043d \u0441\u0432\u043e\u0438\u043c \u043b\u0443\u0447\u043e\u043c"
     window: 4
     checks:
     - kind: 0
@@ -37,7 +37,7 @@ MonoBehaviour:
       effect: {fileID: 0}
       spell: {fileID: 0}
     - kind: 10
-      role: 1
+      role: 0
       value: 0
       effect: {fileID: 11400000, guid: c4728625b4ed9834787ee2198f602734, type: 2}
       spell: {fileID: 0}
