@@ -903,13 +903,13 @@ MonoBehaviour:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0
     m_InternalValue: 0
-  chillReducePerSecond: 0
+  chillReducePerSecond: 7
   Darkness:
     UpdateTraits:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0
     m_InternalValue: 0
-  darknessReducePerSecond: 0
+  darknessReducePerSecond: 10
 --- !u!114 &334994221300718969
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1312,6 +1312,7 @@ MonoBehaviour:
   noLosRepathInterval: 0.35
   noSpellChaseDistance: 5
   targetBodyHeightFactor: 0.75
+  darknessSpreadMultiplier: 4
   switchSpellDelay: 1
   castPrepareDelay: 1.5
   lostTargetReacquireDelay: 2

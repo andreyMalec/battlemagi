@@ -8,7 +8,7 @@ public class PlayerSpellInput {
     [SerializeField] private KeyCode alternativeSpawnKey = KeyCode.F;
 
     public bool CastPressedThisFrame() {
-        return Input.GetKeyDown(castKey);
+        return Input.GetKeyDown(castKey) && !TestScenarioPanel.IsPointerOver;
     }
 
     public bool CastReleasedThisFrame() {
@@ -16,7 +16,7 @@ public class PlayerSpellInput {
     }
 
     public bool CastHeld() {
-        return Input.GetKey(castKey);
+        return Input.GetKey(castKey) && !TestScenarioPanel.IsPointerOver;
     }
 
     public bool CancelPressedThisFrame() {

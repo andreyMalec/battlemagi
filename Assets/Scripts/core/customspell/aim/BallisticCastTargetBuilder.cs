@@ -149,22 +149,25 @@ public static class BallisticCastTargetBuilder {
         return distance / horizontalSpeed;
     }
 
+    /**
+     * spread - множитель обычного разброса прицела
+     */
     public static ITarget Build(
         SpellCaster caster, ITarget target, SpellDefinition spell,
-        float targetBodyHeightFactor = 0.75f
+        float targetBodyHeightFactor = 0.75f, float spread = 1f
     ) {
         if (caster == null || target == null || spell == null)
             return target;
         if (spell.coreType != CoreType.Projectile || spell.projectile == null)
-            return target;
+            return WithExtraSpread(target, spread);
 
         var projectile = spell.projectile;
         var gravityY = Mathf.Abs(projectile.gravity.y);
         if (!projectile.enableGravity || gravityY <= 0.1f || projectile.botAimToCenter) {
             // если спавним зону из снаряда то целимся под ноги, иначе в центр
             if (projectile.onHitSpawn != null && projectile.onHitSpawn.coreType == CoreType.Zone)
-                return target;
-            return new BallisticCastTarget(target, GetAimPoint(target, targetBodyHeightFactor));
+                return WithExtraSpread(target, spread);
+            return new BallisticCastTarget(target, GetAimPoint(target, targetBodyHeightFactor, spread));
         }
 
         var stats = caster.GetComponent<Stats>();
@@ -172,18 +175,18 @@ public static class BallisticCastTargetBuilder {
         speed = Mathf.Max(0.1f, speed);
 
         var origin = caster.Origin;
-        var targetPos = GetAimPoint(target, 0);
+        var targetPos = GetAimPoint(target, 0, spread);
         var delta = targetPos - origin;
         var planar = new Vector3(delta.x, 0f, delta.z);
         var x = planar.magnitude;
         if (x <= 0.01f)
-            return target;
+            return WithExtraSpread(target, spread);
 
         var y = delta.y;
         var v2 = speed * speed;
         var discriminant = v2 * v2 - gravityY * (gravityY * x * x + 2f * y * v2);
         if (discriminant <= 0f)
-            return target;
+            return WithExtraSpread(target, spread);
 
         var sqrt = Mathf.Sqrt(discriminant);
         var tanHigh = (v2 - sqrt) / (gravityY * x);
@@ -198,28 +201,40 @@ public static class BallisticCastTargetBuilder {
         return new BallisticCastTarget(target, aimPoint);
     }
 
-    public static Vector3 GetAimPoint(ITarget target, float targetBodyHeightFactor = 0.75f) {
+    /**
+     * Каст под ноги обычно идет без разброса, он появляется только при spread больше 1.
+     * Смещение горизонтальное, чтобы точка не ушла под землю
+     */
+    private static ITarget WithExtraSpread(ITarget target, float spread) {
+        if (spread <= 1f)
+            return target;
+        var offset = Vector3Random() * (spread - 1f);
+        offset.y = 0f;
+        return new BallisticCastTarget(target, target.Position + offset);
+    }
+
+    public static Vector3 GetAimPoint(ITarget target, float targetBodyHeightFactor = 0.75f, float spread = 1f) {
         var targetPos = target.Position;
         if (!target.CanGet)
-            return targetPos + Vector3Random();
+            return targetPos + Vector3Random() * spread;
 
         var targetGo = target.Get;
         if (targetGo.TryGetComponent<CharacterController>(out var characterController)) {
             var worldCenter = targetGo.transform.TransformPoint(characterController.center);
-            return worldCenter + characterController.height * (targetBodyHeightFactor - 0.5f) * Vector3.up + Vector3Random();
+            return worldCenter + characterController.height * (targetBodyHeightFactor - 0.5f) * Vector3.up + Vector3Random() * spread;
         }
 
         if (targetGo.TryGetComponent<CapsuleCollider>(out var capsule)) {
             var worldCenter = targetGo.transform.TransformPoint(capsule.center);
-            return worldCenter + capsule.height * (targetBodyHeightFactor - 0.5f) * Vector3.up + Vector3Random();
+            return worldCenter + capsule.height * (targetBodyHeightFactor - 0.5f) * Vector3.up + Vector3Random() * spread;
         }
 
         if (targetGo.TryGetComponent<Renderer>(out var targetRenderer)) {
             var bounds = targetRenderer.bounds;
-            return bounds.min + bounds.size.y * targetBodyHeightFactor * Vector3.up + Vector3Random();
+            return bounds.min + bounds.size.y * targetBodyHeightFactor * Vector3.up + Vector3Random() * spread;
         }
 
-        return targetPos + Vector3.up + Vector3Random();
+        return targetPos + Vector3.up + Vector3Random() * spread;
     }
 
     public static Vector3 Vector3Random(float min = -1.2f, float max = 1.2f) {

@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e6747e47507b947dc792f912fe411934, type: 3}
+  m_Name: 11 Primal Mana
+  m_EditorClassIdentifier: Assembly-CSharp::TestScenario
+  title: "\u041f\u0435\u0440\u0432\u043e\u0440\u043e\u0434\u043d\u0430\u044f \u043c\u0430\u043d\u0430"
+  description: "A \u043a\u0430\u0441\u0442\u0443\u0435\u0442 \u0431\u0435\u0437 \u043c\u0430\u043d\u044b \u0438 \u0443\u0445\u043e\u0434\u0438\u0442 \u0432 \u043f\u0435\u0440\u0432\u043e\u0440\u043e\u0434\u043d\u0443\u044e, \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0438\u0439 \u043a\u0430\u0441\u0442 \u043e\u0442\u043a\u043b\u043e\u043d\u044f\u0435\u0442\u0441\u044f."
+  distance: 10
+  immortal: 1
+  steps:
+  - delay: 1
+    action: 2
+    target: 0
+    value: 0
+    effect: {fileID: 0}
+    spell: {fileID: 0}
+    note: 
+    window: 0
+    checks: []
+  - delay: 0
+    action: 7
+    target: 0
+    value: 0
+    effect: {fileID: 0}
+    spell: {fileID: 11400000, guid: 3b18caceee5e79f47b0f3be1f3a89f2a, type: 2}
+    note: 
+    window: 3
+    checks:
+    - kind: 6
+      role: 0
+      value: 8
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+  - delay: 0.1
+    action: 7
+    target: 0
+    value: 0
+    effect: {fileID: 0}
+    spell: {fileID: 11400000, guid: 3b18caceee5e79f47b0f3be1f3a89f2a, type: 2}
+    note: "\u0421 \u043f\u0435\u0440\u0432\u043e\u0440\u043e\u0434\u043d\u043e\u0439 \u043c\u0430\u043d\u043e\u0439 \u043a\u0430\u0441\u0442\u043e\u0432\u0430\u0442\u044c \u043d\u0435\u043b\u044c\u0437\u044f, \u043e\u043d\u0430 \u043d\u0430\u043d\u043e\u0441\u0438\u0442 \u0443\u0440\u043e\u043d"
+    window: 3
+    checks:
+    - kind: 40
+      role: 0
+      value: 0
+      effect: {fileID: 0}
+      spell: {fileID: 0}
+    - kind: 0
+      role: 0
+      value: 1
+      effect: {fileID: 0}
+      spell: {fileID: 0}

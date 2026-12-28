@@ -40,7 +40,7 @@ public class FirebaseAnalytic : MonoBehaviour {
     }
 
     public void SendEvent(string eventName, Dictionary<string, object> parameters = null) {
-        if (!Ctx.GameConfig.useAnalytic) return;
+        if (!Ctx.GameConfig.useAnalytic || GameProgress.IsTestMap) return;
         StartCoroutine(SendEventCoroutine(eventName, parameters ?? new Dictionary<string, object>()));
     }
 

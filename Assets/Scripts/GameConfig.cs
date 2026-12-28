@@ -11,6 +11,7 @@ public class GameConfig : ScriptableObject {
 
     public float recognitionThreshold = 0.6f;
     public bool allowKeySpells = true;
+    public bool showTestMaps = false;
 
     private static bool _initialized = false;
     private static GameConfig _instance;

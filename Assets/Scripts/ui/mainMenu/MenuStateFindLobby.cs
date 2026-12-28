@@ -114,7 +114,7 @@ public class MenuStateFindLobby : MonoBehaviour {
     private void SetupMapFilterOptions() {
         dropdownMap.ClearOptions();
         var options = new List<string> { R.String("map.all") };
-        foreach (var gameMap in Ctx.GameMaps.gameMaps) {
+        foreach (var gameMap in Ctx.GameMaps.SelectableMaps) {
             options.Add(R.String($"map.{gameMap.mapName}"));
         }
 
