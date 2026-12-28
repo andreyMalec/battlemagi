@@ -12,6 +12,7 @@ public class ProjectileDefinition : ScriptableObject, IValidate {
     [ShowIf("_canMove")] public bool enableMaxDistance;
     [ShowIf("enableMaxDistance")] public float maxDistance = 20f;
     [ShowIf(EConditionOperator.And, "enableMaxDistance", "_canReturnToCaster")] public bool returnToCaster;
+    [ShowIf("enableMaxDistance")] public bool destroyAtMaxDistance;
     public bool enableGravity;
     [ShowIf("enableGravity")] public bool botAimToCenter;
     [ShowIf("enableGravity")] public Vector3 gravity = new(0, -9.81f, 0);

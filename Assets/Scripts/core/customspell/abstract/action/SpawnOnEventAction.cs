@@ -1,3 +1,5 @@
+using UnityEngine;
+
 public abstract class SpawnOnEventAction : ISpellAction {
     protected abstract SpellDefinition SpellDefinition(ISpellContext context);
 
@@ -8,6 +10,12 @@ public abstract class SpawnOnEventAction : ISpellAction {
         base.Apply(context, evt);
 
         var spawnContext = SpawnContext(context, spell, evt);
+        if (spell.coreType == CoreType.Self) {
+            // Каст на себя действует на заклинателя и появляется у него, а не в точке события
+            spawnContext.position = context.Caster.Origin;
+            spawnContext.rotation = Quaternion.LookRotation(context.Caster.Direction, Vector3.up);
+            spawnContext.forward = context.Caster.Direction;
+        }
 
         context.Caster.Spawn(spawnContext);
     }

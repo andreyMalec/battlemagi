@@ -36,6 +36,10 @@ public class RuneGlyphContext {
         return activeTags.Any(tag => tag.name.ToLower().Equals("area"));
     }
 
+    public bool IsSelf() {
+        return workingSpell.coreType == CoreType.Self;
+    }
+
     public void AddTag(SpellTag tag) {
         activeTags.Add(tag);
     }

@@ -19,6 +19,8 @@ public class SpellBind<TContext> : ISpellBind
     public void Tick(float deltaTime) {
         using var _ = SpellMetrics.Measure(SpellMetricSection.BindTick);
         _core.Tick(deltaTime);
+        // Погибшее заклинание больше не движется, иначе оно успело бы вызвать еще и событие пути
+        if (!_context.View.IsAlive) return;
         try {
             using var __ = SpellMetrics.Measure(SpellMetricSection.TransformTick);
             _transform?.Tick(deltaTime);

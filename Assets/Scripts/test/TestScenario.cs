@@ -100,7 +100,20 @@ public enum TestCheckKind {
     SpellSpawned = 41,
 
     /** Осталось ровно value зарядов эха. Заряды считает владелец, поэтому проверять можно только A или бота */
-    EchoLeft = 42
+    EchoLeft = 42,
+
+    /** За шаг появилось хотя бы value вложенных заклинаний этого участника, то есть сработал триггер */
+    TriggerFired = 43,
+
+    /** За шаг не появилось ни одного вложенного заклинания */
+    TriggerNotFired = 44,
+
+    /** Действуют все баффы каста на себя из рун rune. Броня накладывается сразу, для нее есть ArmorAtLeast */
+    HasRuneBuffs = 45,
+    ArmorAtLeast = 46,
+
+    /** Скорость стала выше, чем до шага */
+    SpedUp = 47
 }
 
 [Serializable]
@@ -111,9 +124,12 @@ public class TestCheck {
     public StatusEffectData effect;
     public SpellDefinition spell;
 
+    [Tooltip("Имя заклинания из runes этого сценария")]
+    public string rune;
+
     public bool MustHold => kind is TestCheckKind.HealthDropAtMost or TestCheckKind.ManaKept or TestCheckKind.NoEffect
         or TestCheckKind.NotFrozen or TestCheckKind.NotRooted or TestCheckKind.DarknessAtMost or TestCheckKind.BotSpreadAtMost
-        or TestCheckKind.Alive;
+        or TestCheckKind.Alive or TestCheckKind.TriggerNotFired;
 
     public bool BotOnly => kind is TestCheckKind.BotSpreadAtLeast or TestCheckKind.BotSpreadAtMost;
 }
@@ -128,6 +144,9 @@ public class TestStep {
     public float value;
     public StatusEffectData effect;
     public SpellDefinition spell;
+
+    [Tooltip("Имя заклинания из runes этого сценария, применяется вместо spell")]
+    public string rune;
 
     [Tooltip("Что должно быть видно после шага, выводится в лог панели")]
     public string note;
@@ -148,6 +167,9 @@ public class TestScenario : ScriptableObject {
 
     [Tooltip("Участники не умирают, пока идет сценарий")]
     public bool immortal = true;
+
+    [Tooltip("Заклинания из рун, которые нужны шагам. Имена не должны повторяться в разных сценариях")]
+    public List<RuneSpellDraft> runes = new();
 
     public List<TestStep> steps = new();
 }

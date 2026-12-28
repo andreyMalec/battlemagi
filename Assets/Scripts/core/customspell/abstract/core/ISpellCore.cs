@@ -32,7 +32,9 @@ public abstract class ISpellCore<TContext>
             HandleEvent(new OnLifetimeHalfEvent { remaining = context.Lifetime });
         }
 
-        if (!_sentLifetimeEnding && context.Lifetime > 0f && context.Lifetime <= context.View.beforeEndThreshold) {
+        // У заклинания, которое живет не дольше порога, конец наступил бы в момент появления
+        var endThreshold = Mathf.Min(context.View.beforeEndThreshold, context.Spell.lifetime * 0.5f);
+        if (!_sentLifetimeEnding && context.Lifetime > 0f && context.Lifetime <= endThreshold) {
             _sentLifetimeEnding = true;
             HandleEvent(new OnLifetimeEndingEvent { remaining = context.Lifetime });
         }

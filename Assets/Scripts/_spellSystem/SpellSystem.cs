@@ -64,9 +64,9 @@ public class SpellSystem {
         triggers.Add(onHitTrigger);
         triggers.Add(new SpellTrigger {
             eventType = typeof(OnMaxDistanceEvent),
-            actions = new ISpellAction[] {
-                new SpawnAtMaxDistanceAction(),
-            }
+            actions = def.projectile.destroyAtMaxDistance
+                ? new ISpellAction[] { new SpawnAtMaxDistanceAction(), new KillAtMaxDistanceAction() }
+                : new ISpellAction[] { new SpawnAtMaxDistanceAction() }
         });
         if (def.effects != null && def.effects.Count > 0) {
             triggers.Add(new SpellTrigger {

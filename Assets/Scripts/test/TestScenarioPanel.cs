@@ -65,6 +65,7 @@ public class TestScenarioPanel : MonoBehaviour {
         // Заклинания, собранные игроками из рун, зарегистрированы у всех клиентов
         foreach (var player in Ctx.GetPlayersList())
             _spells.AddRange(DefaultSpells.GetRuntimeSpells(player.SteamId));
+        _spells.AddRange(DefaultSpells.GetRuntimeSpells(TestScenarioRunner.RuneOwnerId));
     }
 
     private void OnGUI() {

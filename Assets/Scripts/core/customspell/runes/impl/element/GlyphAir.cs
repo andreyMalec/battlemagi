@@ -10,6 +10,10 @@ public class GlyphAir : ElementGlyphBase {
     public float areaForce = 100f;
     public float bulletSlowMultiplier = 0.25f;
 
+    [Header("Self")]
+    public float selfSpeedMultiplier = 1.4f;
+    public float selfDuration = 8f;
+
     protected override void ApplyProjectile(RuneGlyphContext ctx) {
         base.ApplyProjectile(ctx);
         var knockback = CreateInstance<KnockbackDefinition>();
@@ -63,5 +67,11 @@ public class GlyphAir : ElementGlyphBase {
         knockback.impulse = areaImpulse;
         knockback.vectorMode = SpellKnockbackVectorMode.TowardPoint;
         ctx.workingSpell.knockback = knockback;
+    }
+
+    protected override void ApplySelf(RuneGlyphContext ctx) {
+        AddBuff<SpeedMultiplierEffect>(
+            ctx, StatusEffectType.StatMultiplier, "GlyphAir Buff", selfDuration, new Color(0.8f, 1f, 0.9f, 1f), StatType.MoveSpeed
+        ).multiplier = selfSpeedMultiplier;
     }
 }

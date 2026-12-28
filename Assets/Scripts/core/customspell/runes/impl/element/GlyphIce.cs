@@ -9,6 +9,9 @@ public class GlyphIce : ElementGlyphBase {
     public float slowMultiplier = 0.5f;
     public float freezeDuration = 2f;
 
+    [Header("Self")]
+    public float selfArmor = 25f;
+
     protected override void ApplyBase(RuneGlyphContext ctx) {
         var effectSlow = CreateInstance<EffectDefinition>();
         var slow = CreateInstance<SpeedMultiplierEffect>();
@@ -61,5 +64,12 @@ public class GlyphIce : ElementGlyphBase {
         var effect = ctx.workingSpell.effects[1];
         effect.oneShot = false;
         effect.effect.compare = EffectCompare.ResetTime;
+    }
+
+    protected override void ApplySelf(RuneGlyphContext ctx) {
+        // Броня остается после эффекта, он только показывает ее получение
+        AddBuff<ArmorEffect>(
+            ctx, StatusEffectType.Armor, "GlyphIce Armor", 0.1f, new Color(0.6f, 0.9f, 1f, 1f)
+        ).amount = selfArmor;
     }
 }
