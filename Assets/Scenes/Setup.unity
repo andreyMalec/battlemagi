@@ -408,10 +408,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 70e898e36b3949cbaf97a752940a228a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PerformanceOverlay
-  updateInterval: 0.5
+  toggleKey: 280
+  visible: 0
   showMemory: 1
-  showFrameTime: 1
-  showGC: 1
+  showRendering: 1
+  showHardware: 1
+  margin: {x: 10, y: 10}
+  updateInterval: 0.5
+  historySeconds: 10
 --- !u!1001 &969540474
 PrefabInstance:
   m_ObjectHideFlags: 0
