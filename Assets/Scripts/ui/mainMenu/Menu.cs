@@ -34,9 +34,17 @@ public class Menu : MonoBehaviour {
     [SerializeField] private Transform cameraUp;
     [SerializeField] private float cameraDuration = 50f;
 
+    [Header("Rune craft")]
+    [SerializeField] private CanvasGroup runeCraftGroup;
+
+    [Tooltip("Какую долю пути должна пройти камера, чтобы экран рун стал непрозрачным")]
+    [SerializeField] [Range(0.05f, 1f)] private float runeCraftFadePath = 0.7f;
+
     private State _state;
     private Transform _cameraTarget;
     private float _cameraElapsed;
+    /** Какая доля пути осталась камере с открытия экрана рун */
+    private float _runeCraftPathLeft;
 
     /** Редактор рун открыт поверх лобби */
     public bool LoadoutOpen => _state == State.RuneCraft && Ctx.LobbyState == LobbyManager.PlayerState.InLobby;
@@ -56,8 +64,12 @@ public class Menu : MonoBehaviour {
     }
 
     public void OpenRuneCraft() {
+        // Кнопка в лобби остается под экраном рун, повторное нажатие не должно начать появление заново
+        if (_state == State.RuneCraft) return;
         _state = State.RuneCraft;
         _cameraElapsed = 0f;
+        _runeCraftPathLeft = 1f;
+        runeCraftGroup.alpha = 0f;
     }
 
     public void OpenFindLobby() {
@@ -157,11 +169,15 @@ public class Menu : MonoBehaviour {
                 break;
         }
 
-        cameraRoot.position =
-            Vector3.Lerp(cameraRoot.position, _cameraTarget.position, _cameraElapsed / cameraDuration);
-        cameraRoot.rotation =
-            Quaternion.Lerp(cameraRoot.rotation, _cameraTarget.rotation, _cameraElapsed / cameraDuration);
+        var step = Mathf.Clamp01(_cameraElapsed / cameraDuration);
+        cameraRoot.position = Vector3.Lerp(cameraRoot.position, _cameraTarget.position, step);
+        cameraRoot.rotation = Quaternion.Lerp(cameraRoot.rotation, _cameraTarget.rotation, step);
         _cameraElapsed += Time.deltaTime;
+
+        if (_state != State.RuneCraft) return;
+        // Экран рун проявляется вместе с движением камеры
+        _runeCraftPathLeft *= 1f - step;
+        runeCraftGroup.alpha = Mathf.Clamp01((1f - _runeCraftPathLeft) / runeCraftFadePath);
     }
 
     private IEnumerator UpdateAvatar(bool up) {
