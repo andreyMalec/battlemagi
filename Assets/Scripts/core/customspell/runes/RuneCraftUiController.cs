@@ -116,6 +116,16 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
         _validatedBoardVersion = -1;
     }
 
+    /** Экран уже закрыли, но он еще гаснет: клавиши и курсор на него не действуют, из руки все убрано */
+    public void StopInput() {
+        enabled = false;
+        if (!_started)
+            return;
+
+        UnselectPaletteGlyph();
+        RefreshBoard();
+    }
+
     public void OnLanguageChanged(Language language) {
         if (!_started)
             return;

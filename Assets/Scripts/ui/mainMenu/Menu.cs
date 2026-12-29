@@ -37,13 +37,16 @@ public class Menu : MonoBehaviour {
     [Header("Rune craft")]
     [SerializeField] private CanvasGroup runeCraftGroup;
 
-    [Tooltip("Какую долю пути должна пройти камера, чтобы экран рун стал непрозрачным")]
+    [Tooltip("Какую долю пути должна пройти камера, чтобы экран рун стал непрозрачным или погас")]
     [SerializeField] [Range(0.05f, 1f)] private float runeCraftFadePath = 0.7f;
 
     private State _state;
     private Transform _cameraTarget;
     private float _cameraElapsed;
-    /** Какая доля пути осталась камере с открытия экрана рун */
+    private RuneCraftUiController _runeCraft;
+    private bool _runeCraftOpen;
+    private float _runeCraftFadeFrom;
+    /** Какая доля пути осталась камере с открытия или закрытия экрана рун */
     private float _runeCraftPathLeft;
 
     /** Редактор рун открыт поверх лобби */
@@ -64,12 +67,10 @@ public class Menu : MonoBehaviour {
     }
 
     public void OpenRuneCraft() {
-        // Кнопка в лобби остается под экраном рун, повторное нажатие не должно начать появление заново
+        // Кнопка в лобби остается под экраном рун, повторное нажатие не должно сбить камеру
         if (_state == State.RuneCraft) return;
         _state = State.RuneCraft;
         _cameraElapsed = 0f;
-        _runeCraftPathLeft = 1f;
-        runeCraftGroup.alpha = 0f;
     }
 
     public void OpenFindLobby() {
@@ -78,7 +79,7 @@ public class Menu : MonoBehaviour {
     }
 
     private void CloseRuneCraft() {
-        // Состояние меняется сразу, а экран гаснет в FixedUpdate: второй щелчок не должен увести из лобби
+        // Состояние меняется сразу, а экран гаснет вместе с камерой: второй щелчок не должен увести из лобби
         if (_state != State.RuneCraft) return;
         _state = LoadoutOpen ? State.Lobby : State.Main;
         _cameraElapsed = 0f;
@@ -88,7 +89,9 @@ public class Menu : MonoBehaviour {
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         buttonRuneCraft.onClick.AddListener(OpenRuneCraft);
-        runeCraftState.GetComponentInChildren<RuneCraftUiController>(true).CloseClicked += CloseRuneCraft;
+        _runeCraft = runeCraftState.GetComponentInChildren<RuneCraftUiController>(true);
+        _runeCraft.CloseClicked += CloseRuneCraft;
+        runeCraftGroup.alpha = 0f;
         buttonSettings.onClick.AddListener(() => {
             _state = State.Settings;
             _cameraElapsed = 0f;
@@ -119,7 +122,7 @@ public class Menu : MonoBehaviour {
         // Лобби под редактором рун работает дальше: иначе хост, вернувшись, заново раздал бы команды
         lobbyState.SetActive(_state == State.Lobby || LoadoutOpen);
         findLobbyState.SetActive(_state == State.FindLobby);
-        runeCraftState.SetActive(_state == State.RuneCraft);
+        runeCraftState.SetActive(_state == State.RuneCraft || runeCraftGroup.alpha > 0f);
         settingsState.SetActive(_state == State.Settings);
         creditsState.SetActive(_state == State.Credits);
     }
@@ -174,10 +177,28 @@ public class Menu : MonoBehaviour {
         cameraRoot.rotation = Quaternion.Lerp(cameraRoot.rotation, _cameraTarget.rotation, step);
         _cameraElapsed += Time.deltaTime;
 
-        if (_state != State.RuneCraft) return;
-        // Экран рун проявляется вместе с движением камеры
-        _runeCraftPathLeft *= 1f - step;
-        runeCraftGroup.alpha = Mathf.Clamp01((1f - _runeCraftPathLeft) / runeCraftFadePath);
+        UpdateRuneCraftFade(step);
+    }
+
+    /** Экран рун проявляется и гаснет вместе с движением камеры */
+    private void UpdateRuneCraftFade(float cameraStep) {
+        var open = _state == State.RuneCraft;
+        if (_runeCraftOpen != open) {
+            _runeCraftOpen = open;
+            _runeCraftPathLeft = 1f;
+            // Экран могли закрыть, пока он еще проявлялся, и наоборот
+            _runeCraftFadeFrom = runeCraftGroup.alpha;
+            // Меню под гаснущим экраном уже доступно
+            runeCraftGroup.blocksRaycasts = open;
+            if (open)
+                _runeCraft.enabled = true;
+            else
+                _runeCraft.StopInput();
+        }
+
+        _runeCraftPathLeft *= 1f - cameraStep;
+        runeCraftGroup.alpha =
+            Mathf.Lerp(_runeCraftFadeFrom, open ? 1f : 0f, (1f - _runeCraftPathLeft) / runeCraftFadePath);
     }
 
     private IEnumerator UpdateAvatar(bool up) {
