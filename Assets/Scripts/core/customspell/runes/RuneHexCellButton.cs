@@ -7,6 +7,8 @@ using UnityEngine.UI;
 
 public class RuneHexCellButton : MonoBehaviour, IPointerClickHandler, IPointerDownHandler, IBeginDragHandler, IDragHandler, IEndDragHandler {
     [SerializeField] private Image background;
+    [Tooltip("Линия сетки вокруг клетки")]
+    [SerializeField] private Image frame;
     [Tooltip("Стороны контура. Лежат отдельно, чтобы поле могло поднять их над соседними клетками")]
     [SerializeField] private RectTransform contourLayer;
     [Tooltip("Значок руны и стрелка выхода, выше всех контуров")]
@@ -27,6 +29,8 @@ public class RuneHexCellButton : MonoBehaviour, IPointerClickHandler, IPointerDo
     private readonly List<Image> _contourSides = new List<Image>(6);
     private Image _outputTriangle;
     private bool _layersDetached;
+    private Color _backdrop;
+    private float _opacity = 1f;
     private float _sqrt3_2;
 
     public HexCoord coord;
@@ -65,8 +69,17 @@ public class RuneHexCellButton : MonoBehaviour, IPointerClickHandler, IPointerDo
         _layersDetached = true;
     }
 
+    /**
+     * Клетка бледнеет до цвета фона под ней. Прозрачность не подходит: через заливку видна линия сетки, и рисунок пропадает
+     */
+    public void Fade(Color backdrop, float opacity) {
+        _backdrop = backdrop;
+        _opacity = opacity;
+        frame.color = Color.Lerp(backdrop, frame.color, opacity);
+    }
+
     public void SetColor(Color color) {
-        background.color = color;
+        background.color = Color.Lerp(_backdrop, color, _opacity);
     }
 
     public void SetSprite(Sprite sprite) {

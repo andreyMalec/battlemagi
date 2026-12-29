@@ -17,6 +17,8 @@ public class RuneUiTheme : ScriptableObject {
     public Color freeOutput = new Color(1f, 1f, 1f, 0.45f);
     [Range(0f, 1f)] public float unlinkedOpacity = 0.5f;
     [Range(0f, 1f)] public float ghostOpacity = 0.6f;
+    [Tooltip("Клетки за пределами поля: над ними руну можно держать и вращать, но не поставить")]
+    [Range(0f, 1f)] public float outerCellOpacity = 0.5f;
 
     [Header("States")]
     public Color selected = new Color(0.5f, 0.94f, 0.75f, 1f);
@@ -24,6 +26,7 @@ public class RuneUiTheme : ScriptableObject {
     public Color error = new Color(1f, 0.42f, 0.38f, 1f);
 
     [Header("Panels")]
+    [Tooltip("Фон экрана: к нему бледнеют клетки за пределами поля")]
     public Color card = new Color(0.06f, 0.09f, 0.11f, 1f);
     public Color cardBorder = new Color(0.2f, 0.26f, 0.29f, 1f);
     public Color accent = new Color(0.88f, 0.35f, 0.87f, 1f);
