@@ -9,7 +9,6 @@ public class RuneSpellSaveItemView : MonoBehaviour {
     [SerializeField] private Button openButton;
     [SerializeField] private Button loadoutSelectButton;
     [SerializeField] private GameObject loadoutSelectedImage;
-    [Tooltip("Есть только в списке редактора рун, в лобби заклинания не удаляют")]
     [SerializeField] private Button deleteButton;
 
     public void Bind(
@@ -25,23 +24,12 @@ public class RuneSpellSaveItemView : MonoBehaviour {
         loadoutSelectedImage.SetActive(info.IsSelectedForLoadout);
 
         openButton.onClick.RemoveAllListeners();
-        if (onOpen == null) {
-            openButton.interactable = false;
-        } else {
-            openButton.interactable = true;
-            openButton.onClick.AddListener(() => onOpen(info.FileName));
-        }
+        openButton.onClick.AddListener(() => onOpen(info.FileName));
 
         loadoutSelectButton.onClick.RemoveAllListeners();
-        if (onLoadoutSelectChanged != null)
-            loadoutSelectButton.onClick.AddListener(() => onLoadoutSelectChanged(info.FileName, !info.IsSelectedForLoadout));
-
-        if (deleteButton == null)
-            return;
+        loadoutSelectButton.onClick.AddListener(() => onLoadoutSelectChanged(info.FileName, !info.IsSelectedForLoadout));
 
         deleteButton.onClick.RemoveAllListeners();
-        deleteButton.gameObject.SetActive(onDelete != null);
-        if (onDelete != null)
-            deleteButton.onClick.AddListener(() => onDelete(info.FileName));
+        deleteButton.onClick.AddListener(() => onDelete(info.FileName));
     }
 }

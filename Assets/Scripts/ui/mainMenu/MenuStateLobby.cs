@@ -17,6 +17,8 @@ public class MenuStateLobby : MonoBehaviour {
     [SerializeField] private TMP_Dropdown dropdownMode;
     [SerializeField] private TMP_Dropdown dropdownGameEnd;
     [SerializeField] private TMP_Dropdown dropdownKeyCast;
+    [SerializeField] private Toggle toggleCustomSpells;
+    [SerializeField] private InLobbyLoadout loadout;
     [SerializeField] private TMP_Text gameEndTarget;
     [SerializeField] private TMP_Text lobbyName;
     [SerializeField] private TMP_InputField fieldLobbyId;
@@ -27,6 +29,7 @@ public class MenuStateLobby : MonoBehaviour {
     private const string PrefMode = "menu.lobby.dropdown.mode";
     private const string PrefGameEnd = "menu.lobby.dropdown.gameEnd";
     private const string PrefKeyCast = "menu.lobby.dropdown.keyCast";
+    private const string PrefCustomSpells = "menu.lobby.toggle.customSpells";
 
     private int readyCount = 0;
 
@@ -55,6 +58,7 @@ public class MenuStateLobby : MonoBehaviour {
         dropdownMode.onValueChanged.AddListener(SubmitMode);
         dropdownGameEnd.onValueChanged.AddListener(SubmitEndChoice);
         dropdownKeyCast.onValueChanged.AddListener(SubmitKeyCast);
+        toggleCustomSpells.onValueChanged.AddListener(SubmitCustomSpells);
 
         UpdateGameEndOptions(dropdownMode.value);
     }
@@ -131,7 +135,13 @@ public class MenuStateLobby : MonoBehaviour {
         readyCount = lobby.ReadyCount();
         var playersCount = $"{lobby?.MemberCount}/{lobby?.MaxMembers}";
         lobbyName.text = R.String("lobby.players", playersCount, readyCount.ToString());
-        if (readyCount == lobby?.MemberCount) {
+        if (!loadout.AllowsReady && Ctx.Lobby.Me.IsReady()) {
+            Ctx.Lobby.SetReady(false);
+            UpdateReadyButton(false);
+        }
+
+        buttonReady.interactable = loadout.AllowsReady;
+        if (readyCount == lobby?.MemberCount && Ctx.GetPlayersList().All(InLobbyLoadout.HasSpells)) {
             StartGame();
         }
 
@@ -143,6 +153,8 @@ public class MenuStateLobby : MonoBehaviour {
         _dropdownModeHelper.SetInteractable(showControls);
         _dropdownGameEndHelper.SetInteractable(showControls);
         _dropdownKeyCastHelper.SetInteractable(showControls);
+        toggleCustomSpells.interactable = showControls && !GameModeRules.IsChargedShotOnlyMode();
+        toggleCustomSpells.SetIsOnWithoutNotify(GameModeRules.IsCustomSpellsOnly());
         UpdateGameEndTargetText();
         UpdateVisibility();
         UpdateMap();
@@ -213,6 +225,11 @@ public class MenuStateLobby : MonoBehaviour {
         SaveDropdownValue(PrefKeyCast, index);
     }
 
+    private void SubmitCustomSpells(bool isOn) {
+        Ctx.GameProgress.SetCustomSpellsOnly(isOn);
+        SaveDropdownValue(PrefCustomSpells, isOn ? 1 : 0);
+    }
+
     private void OnGameModeChanged(TeamManager.TeamMode o1, TeamManager.TeamMode o2) {
         UpdateGameEndOptions((int)o2);
         Debug.Log($"Client: OnGameModeChanged {o1} -> {o2}");
@@ -277,6 +294,8 @@ public class MenuStateLobby : MonoBehaviour {
             dropdownKeyCast.options.Count);
         dropdownKeyCast.SetValueWithoutNotify(keyCastIndex);
         SubmitKeyCast(keyCastIndex);
+
+        SubmitCustomSpells(PlayerPrefs.GetInt(PrefCustomSpells, 0) == 1);
 
         var mapIndex =
             GetSavedDropdownValue(PrefMap, Ctx.GameProgress.SelectedMap.Value, dropdownMap.options.Count);

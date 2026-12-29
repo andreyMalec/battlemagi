@@ -38,6 +38,9 @@ public class Menu : MonoBehaviour {
     private Transform _cameraTarget;
     private float _cameraElapsed;
 
+    /** Редактор рун открыт поверх лобби */
+    public bool LoadoutOpen => _state == State.RuneCraft && Ctx.LobbyState == LobbyManager.PlayerState.InLobby;
+
     private enum State {
         Main,
         Lobby,
@@ -52,6 +55,11 @@ public class Menu : MonoBehaviour {
         _cameraElapsed = 0f;
     }
 
+    public void OpenRuneCraft() {
+        _state = State.RuneCraft;
+        _cameraElapsed = 0f;
+    }
+
     public void OpenFindLobby() {
         _state = State.FindLobby;
         _cameraElapsed = 0f;
@@ -60,10 +68,7 @@ public class Menu : MonoBehaviour {
     private void Awake() {
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
-        buttonRuneCraft.onClick.AddListener(() => {
-            _state = State.RuneCraft;
-            _cameraElapsed = 0f;
-        });
+        buttonRuneCraft.onClick.AddListener(OpenRuneCraft);
         buttonSettings.onClick.AddListener(() => {
             _state = State.Settings;
             _cameraElapsed = 0f;
@@ -83,7 +88,8 @@ public class Menu : MonoBehaviour {
 
         if (Input.GetKeyDown(KeyCode.Escape) && _state == State.RuneCraft &&
             !runeCraftState.GetComponentInChildren<RuneCraftUiController>().OnBackClicked()) {
-            BackToMain();
+            _state = LoadoutOpen ? State.Lobby : State.Main;
+            _cameraElapsed = 0f;
         }
 
         UpdateCamera();
@@ -91,7 +97,8 @@ public class Menu : MonoBehaviour {
 
     private void FixedUpdate() {
         mainState.SetActive(_state == State.Main);
-        lobbyState.SetActive(_state == State.Lobby);
+        // Лобби под редактором рун работает дальше: иначе хост, вернувшись, заново раздал бы команды
+        lobbyState.SetActive(_state == State.Lobby || LoadoutOpen);
         findLobbyState.SetActive(_state == State.FindLobby);
         runeCraftState.SetActive(_state == State.RuneCraft);
         settingsState.SetActive(_state == State.Settings);
@@ -123,6 +130,9 @@ public class Menu : MonoBehaviour {
             _cameraElapsed = 0f;
         }
 
+        // Лобби закрылось, пока игрок собирал руны: редактор остается открытым, а маг садится
+        if (!newValue && _state == State.RuneCraft)
+            StartCoroutine(UpdateAvatar(false));
 
         lobbyMembers.RequestUpdate();
     }
