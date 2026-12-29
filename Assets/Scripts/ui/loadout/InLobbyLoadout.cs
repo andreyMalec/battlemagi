@@ -1,119 +1,73 @@
-using System;
 using System.Collections.Generic;
 using TMPro;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
+/**
+ * Набор из рун в матче, где разрешены только они. Меняют его в редакторе рун, а лобби отправляет набор на сервер
+ */
 public class InLobbyLoadout : MonoBehaviour {
-    [Header("State")]
-    [SerializeField] private GameObject stateLoadout;
-
-    [SerializeField] private RuneSpellSaveListView listView;
+    [SerializeField] private Menu menu;
     [SerializeField] private Button buttonOpenLoadout;
-
-    [SerializeField] private TMP_InputField searchInputField;
-    [SerializeField] private Button buttonSubmitSpellLoadout;
     [SerializeField] private TMP_Text spellLoadoutStatus;
 
     private readonly RuneSpellLocalStorage _localStorage = new RuneSpellLocalStorage();
-    private const int MaxSelectedSavedSpells = PlayerManager.MaxRuneSpells;
 
-    private State _state;
-    // Почему набор не ушел. Виден, пока отправка не удастся
+    // Почему набор не ушел
     private string _message = string.Empty;
-    private bool _autoSubmitted;
+    private bool _submitted;
 
-    private enum State {
-        Hidden,
-        Loadout,
+    /** Без заклинаний в матче делать нечего, поэтому готовность ждет принятого набора */
+    public bool AllowsReady => !menu.LoadoutOpen &&
+                               (!GameModeRules.IsCustomSpellsOnly() ||
+                                _submitted && string.IsNullOrEmpty(_message) && TryGetMe(out var me) && HasSpells(me));
+
+    public static bool HasSpells(PlayerManager.PlayerData player) {
+        return !GameModeRules.IsCustomSpellsOnly() ||
+               (SpellLoadoutApprovalState)player.SpellLoadoutState == SpellLoadoutApprovalState.Approved;
     }
 
     private void Awake() {
-        RefreshSavedSpells();
-        buttonSubmitSpellLoadout.onClick.AddListener(SubmitSpellLoadout);
-        buttonOpenLoadout.onClick.AddListener(OpenLoadout);
-        searchInputField.onValueChanged.AddListener(_ => RefreshSavedSpells());
-    }
-
-    public void RefreshSavedSpells() {
-        var saves = _localStorage.List();
-        var search = searchInputField.text;
-        if (!string.IsNullOrWhiteSpace(search)) {
-            var filtered = new List<RuneSpellSaveInfo>();
-            for (var i = 0; i < saves.Count; i++) {
-                var info = saves[i];
-                if (info.DisplayName != null && info.DisplayName.ToLowerInvariant().Contains(search.ToLowerInvariant()))
-                    filtered.Add(info);
-            }
-
-            saves = filtered;
-        }
-
-        listView.Bind(saves, null, HandleSavedSpellLoadoutToggle);
+        buttonOpenLoadout.onClick.AddListener(menu.OpenRuneCraft);
     }
 
     private void OnEnable() {
-        RefreshSavedSpells();
-        _autoSubmitted = false;
-    }
-
-    private void OnBackClick() {
-        ToggleMenu();
-    }
-
-    private void ToggleMenu() {
-        if (_state == State.Loadout) {
-            _state = State.Hidden;
-            return;
-        }
-
-        var active = !stateLoadout.activeSelf;
-        stateLoadout.SetActive(active);
-    }
-
-    private void Update() {
-        if (Input.GetKeyDown(KeyCode.Escape)) {
-            _state = State.Hidden;
-            stateLoadout.SetActive(false);
-        }
+        _submitted = false;
     }
 
     private void FixedUpdate() {
-        SubmitOnJoin();
-        UpdateSpellLoadoutStatus();
-    }
+        var customSpells = GameModeRules.IsCustomSpellsOnly();
+        buttonOpenLoadout.gameObject.SetActive(customSpells);
+        spellLoadoutStatus.gameObject.SetActive(customSpells);
 
-    /** Набор уже выбран в редакторе рун, поэтому в новом лобби он отправляется сам */
-    private void SubmitOnJoin() {
-        if (_autoSubmitted || !Ctx.TryGetPlayerData(Ctx.LocalClientId, out var data))
-            return;
-
-        _autoSubmitted = true;
-        if ((SpellLoadoutApprovalState)data.SpellLoadoutState == SpellLoadoutApprovalState.None &&
-            _localStorage.ListLoadout().Count > 0)
-            SubmitSpellLoadout();
-    }
-
-    private void ShowMessage(string text) {
-        _message = text;
-        spellLoadoutStatus.text = text;
-    }
-
-    private void OpenLoadout() {
-        _state = State.Loadout;
-        stateLoadout.SetActive(true);
-    }
-
-    private void SubmitSpellLoadout() {
-        var selected = _localStorage.ListLoadout();
-        if (selected.Count == 0) {
-            ShowMessage(R.Rune("lobby.nothingSelected"));
+        if (menu.LoadoutOpen) {
+            // Набор могли изменить, после возвращения его надо отправить снова
+            _submitted = false;
             return;
         }
 
+        if (!customSpells)
+            return;
+
+        if (!_submitted && TryGetMe(out _)) {
+            _submitted = true;
+            Submit();
+        }
+
+        UpdateStatus();
+    }
+
+    private static bool TryGetMe(out PlayerManager.PlayerData me) {
+        me = default;
+        return Ctx.Players.IsSpawned && Ctx.NetManager.IsConnectedClient &&
+               Ctx.TryGetPlayerData(Ctx.LocalClientId, out me);
+    }
+
+    private void Submit() {
+        var selected = _localStorage.ListLoadout();
         // Проверяем до отправки и называем сразу все заклинания, которые надо исправить
-        var payloads = new FixedString4096Bytes[MaxSelectedSavedSpells];
+        var payloads = new FixedString4096Bytes[PlayerManager.MaxRuneSpells];
         var errors = new List<string>();
         for (var i = 0; i < selected.Count; i++) {
             if (!_localStorage.TryLoad(selected[i].FileName, out var draft, out var error) ||
@@ -125,53 +79,35 @@ public class InLobbyLoadout : MonoBehaviour {
             }
         }
 
-        if (errors.Count > 0) {
-            ShowMessage(R.Rune("lobby.notSent") + "\n" + string.Join("\n", errors));
-            return;
-        }
-
         _message = string.Empty;
+        if (selected.Count == 0)
+            _message = R.Rune("lobby.nothingSelected");
+        else if (errors.Count > 0)
+            _message = R.Rune("lobby.notSent") + "\n" + string.Join("\n", errors);
+
+        // Если отправлять нечего, прежний набор на сервере тоже не должен остаться
+        var count = string.IsNullOrEmpty(_message) ? selected.Count : 0;
         Ctx.Players.RuneSpellsError = string.Empty;
-        Ctx.Players.RequestRuneSpellLoadoutServerRpc(payloads[0], payloads[1], payloads[2], selected.Count);
+        Ctx.Players.RequestRuneSpellLoadoutServerRpc(payloads[0], payloads[1], payloads[2], count);
     }
 
-    /** Изменение сразу уходит на сервер, кнопка отправки нужна только для повтора */
-    private void HandleSavedSpellLoadoutToggle(string fileName, bool isSelectedForLoadout) {
-        if (!_localStorage.SetSelectedForLoadout(fileName, isSelectedForLoadout, out var error)) {
-            ShowMessage(error);
-            RefreshSavedSpells();
-            return;
-        }
-
-        RefreshSavedSpells();
-        SubmitSpellLoadout();
+    private void UpdateStatus() {
+        spellLoadoutStatus.text = string.IsNullOrEmpty(_message) ? GetServerStatus() : _message;
     }
 
-    private void UpdateSpellLoadoutStatus() {
-        if (!string.IsNullOrEmpty(_message)) {
-            spellLoadoutStatus.text = _message;
-            return;
-        }
+    private static string GetServerStatus() {
+        if (!TryGetMe(out var me))
+            return R.Rune("lobby.noPlayer");
 
-        if (!Ctx.TryGetPlayerData(Ctx.LocalClientId, out var data)) {
-            spellLoadoutStatus.text = R.Rune("lobby.noPlayer");
-            return;
-        }
-
-        var state = (SpellLoadoutApprovalState)data.SpellLoadoutState;
-        switch (state) {
+        switch ((SpellLoadoutApprovalState)me.SpellLoadoutState) {
             case SpellLoadoutApprovalState.Pending:
-                spellLoadoutStatus.text = R.Rune("lobby.pending");
-                break;
+                return R.Rune("lobby.pending");
             case SpellLoadoutApprovalState.Approved:
-                spellLoadoutStatus.text = R.Rune("lobby.approved");
-                break;
+                return R.Rune("lobby.approved");
             case SpellLoadoutApprovalState.Rejected:
-                spellLoadoutStatus.text = R.Rune("lobby.rejected") + "\n" + Ctx.Players.RuneSpellsError;
-                break;
+                return R.Rune("lobby.rejected") + "\n" + Ctx.Players.RuneSpellsError;
             default:
-                spellLoadoutStatus.text = R.Rune("lobby.notSubmitted");
-                break;
+                return R.Rune("lobby.notSubmitted");
         }
     }
 }

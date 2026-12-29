@@ -151,15 +151,7 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
         // Редактор в матче открывается только у хоста, поэтому ответ приходит сразу
         Ctx.Players.RuneSpellsError = string.Empty;
         Ctx.Players.AddRuneSpellToLoadoutServerRpc(payload);
-        if (!string.IsNullOrEmpty(Ctx.Players.RuneSpellsError))
-            return Ctx.Players.RuneSpellsError;
-
-        var casters = FindObjectsByType<LexiconOfPower>();
-        foreach (var caster in casters) {
-            caster.ReInitialize();
-        }
-
-        return string.Empty;
+        return Ctx.Players.RuneSpellsError;
     }
 
     private void Update() {

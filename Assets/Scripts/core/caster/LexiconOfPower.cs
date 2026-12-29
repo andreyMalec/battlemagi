@@ -1,4 +1,4 @@
-using System.Linq;
+using Steamworks;
 using Unity.Netcode;
 using Voice;
 
@@ -18,6 +18,7 @@ public class LexiconOfPower : NetworkBehaviour {
         if (IsOwner) {
             _mouth.OnMouthClose -= OnMouthClose;
             _mouth.Close();
+            Ctx.Players.OnRuneSpellsChanged -= OnRuneSpellsChanged;
         }
         base.OnNetworkDespawn();
     }
@@ -29,26 +30,30 @@ public class LexiconOfPower : NetworkBehaviour {
             _mouth.Open();
             Initialize(Ctx.SpeechToText.Language);
             _mouth.OnMouthClose += OnMouthClose;
+            Ctx.Players.OnRuneSpellsChanged += OnRuneSpellsChanged;
         }
     }
 
-    /** Вызывать, когда изменился набор заклинаний: новые слова должен узнать и распознаватель */
-    public void ReInitialize() {
-        if (!IsOwner)
-            return;
-
-        Initialize(Ctx.SpeechToText.Language);
+    /** Новые слова должен узнать и распознаватель. После переподключения набор приходит уже во время матча */
+    private void OnRuneSpellsChanged(ulong steamId) {
+        if (steamId == SteamClient.SteamId)
+            Initialize(Ctx.SpeechToText.Language);
     }
 
     private void Initialize(Language language) {
         var archetype = Ctx.GetArchetype(_player.ArchetypeId);
-        var spells = GameModeRules.FilterSpellsForMode(archetype.spells);
-        var runtimeSpells = Ctx.Players != null ? Ctx.Players.GetApprovedRuntimeSpellsForClient(Ctx.LocalClientId) : null;
-        if (runtimeSpells != null && runtimeSpells.Count > 0)
-            spells.AddRange(runtimeSpells);
+        var spells = GameModeRules.IsCustomSpellsOnly()
+            ? DefaultSpells.GetRuntimeSpells(SteamClient.SteamId)
+            : GameModeRules.FilterSpellsForMode(archetype.spells);
+        _caster.UpdateAvailableSpells(spells);
+        if (spells.Count == 0) {
+            // Набор из рун еще не пришел с сервера
+            _recognizer = null;
+            return;
+        }
+
         _recognizer = new SpellRecognizer(spells, language);
         _mouth.RestrictWords(_recognizer.SpellWords());
-        _caster.UpdateAvailableSpells(spells);
     }
 
     private void Update() {

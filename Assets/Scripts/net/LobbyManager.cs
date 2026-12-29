@@ -226,17 +226,17 @@ public class LobbyManager : MonoBehaviour {
         if (lobby == null)
             return false;
 
-        var me = Me;
-        var last = lobby.Value.GetMemberData(me, KeyReady);
-        if (last == "1") {
-            lobby.Value.SetMemberData(KeyReady, "0");
-            Debug.Log($"{me.Name} [{me.Id}] is now NOT_READY");
-            return false;
-        }
+        var ready = lobby.Value.GetMemberData(Me, KeyReady) != "1";
+        SetReady(ready);
+        return ready;
+    }
 
-        lobby.Value.SetMemberData(KeyReady, "1");
-        Debug.Log($"{me.Name} [{me.Id}] is now READY");
-        return true;
+    public void SetReady(bool ready) {
+        if (!CurrentLobby.HasValue)
+            return;
+
+        CurrentLobby.Value.SetMemberData(KeyReady, ready ? "1" : "0");
+        Debug.Log($"{Me.Name} [{Me.Id}] is now {(ready ? "READY" : "NOT_READY")}");
     }
 
     public void GameStarted() {

@@ -77,6 +77,9 @@ public class PlayerManager : NetworkBehaviour, IParticipantRegistry {
     public event Action<NetworkList<MatchParticipantData>> OnListChanged;
     public event Action<IReadOnlyList<MatchParticipantData>> OnParticipantsChanged;
 
+    /** Набор из рун игрока с этим SteamId заменен */
+    public event Action<ulong> OnRuneSpellsChanged;
+
     private NetworkList<PlayerData> players;
     private NetworkList<MatchParticipantData> participants;
     private readonly Dictionary<ulong, MatchParticipantData> _botParticipants = new();
@@ -695,6 +698,7 @@ public class PlayerManager : NetworkBehaviour, IParticipantRegistry {
         }
     }
 
+    /** Заменяет набор целиком. selectedCount = 0 очищает его */
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void RequestRuneSpellLoadoutServerRpc(
         FixedString4096Bytes draft0Json,
@@ -775,7 +779,8 @@ public class PlayerManager : NetworkBehaviour, IParticipantRegistry {
         ApplyApprovedRuneSpells(steamId, spells);
         _approvedRuneDraftsBySteamId[steamId] = drafts;
         BroadcastApprovedRuneSpells(steamId, drafts);
-        SetSpellLoadoutState(index, SpellLoadoutApprovalState.Approved);
+        SetSpellLoadoutState(index,
+            drafts.Count > 0 ? SpellLoadoutApprovalState.Approved : SpellLoadoutApprovalState.None);
     }
 
     private void NotifyRuneSpellsRejected(ulong clientId, string error) {
@@ -799,8 +804,8 @@ public class PlayerManager : NetworkBehaviour, IParticipantRegistry {
     ) {
         drafts = new List<RuneSpellDraft>();
         error = string.Empty;
-        if (selectedCount < 1 || selectedCount > MaxRuneSpells || selectedCount > payloads.Count) {
-            error = $"Select from 1 to {MaxRuneSpells} spells.";
+        if (selectedCount < 0 || selectedCount > MaxRuneSpells || selectedCount > payloads.Count) {
+            error = $"Select up to {MaxRuneSpells} spells.";
             return false;
         }
 
@@ -846,13 +851,15 @@ public class PlayerManager : NetworkBehaviour, IParticipantRegistry {
         return DefaultSpells.GetRuntimeSpells(player.SteamId);
     }
 
-    private static void ApplyApprovedRuneSpells(ulong steamId, List<SpellDefinition> approvedSpells) {
+    private void ApplyApprovedRuneSpells(ulong steamId, List<SpellDefinition> approvedSpells) {
         DefaultSpells.ClearRuntimeSpells(steamId);
         for (var i = 0; i < approvedSpells.Count; i++) {
             var spell = approvedSpells[i];
             var spellName = string.IsNullOrWhiteSpace(spell.spellName) ? $"RuneSpell{i + 1}" : spell.spellName;
             DefaultSpells.RegisterRuntimeSpell(steamId, spellName, spell);
         }
+
+        OnRuneSpellsChanged?.Invoke(steamId);
     }
 
     private static FixedString4096Bytes[] ToPayloads(List<RuneSpellDraft> drafts) {

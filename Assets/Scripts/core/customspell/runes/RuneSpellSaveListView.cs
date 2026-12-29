@@ -14,7 +14,7 @@ public class RuneSpellSaveListView : MonoBehaviour {
         IReadOnlyList<RuneSpellSaveInfo> saves,
         Action<string> onOpen,
         Action<string, bool> onLoadoutSelectChanged,
-        Action<string> onDelete = null
+        Action<string> onDelete
     ) {
         for (var i = 0; i < _items.Count; i++) {
             if (_items[i] != null)

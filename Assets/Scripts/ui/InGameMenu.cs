@@ -33,7 +33,8 @@ public class InGameMenu : MonoBehaviour {
 
     [SerializeField] private KeyCode openEditorKey = KeyCode.C;
 
-    private bool CanOpenEditor => Ctx.NetManager.IsHost && Ctx.NetManager.ConnectedClientsIds.Count == 1;
+    private bool CanOpenEditor => Ctx.NetManager.IsHost && Ctx.NetManager.ConnectedClientsIds.Count == 1 &&
+                                  GameModeRules.CanCraftInMatch();
 
     private State _state;
 

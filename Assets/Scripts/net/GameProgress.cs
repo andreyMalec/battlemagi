@@ -24,6 +24,8 @@ public class GameProgress : NetworkBehaviour {
     public string SceneName;
     public NetworkVariable<int> SelectedMap = new();
     public NetworkVariable<int> LobbyVisibility = new();
+    /** Выбор хоста. Действует ли он в текущем режиме, решает GameModeRules.IsCustomSpellsOnly */
+    public NetworkVariable<bool> CustomSpellsOnly = new();
 
     public static bool IsTestMap {
         get {
@@ -46,6 +48,11 @@ public class GameProgress : NetworkBehaviour {
     [ClientRpc]
     private void SetKeyCastClientRpc(bool allowed) {
         Ctx.GameConfig.allowKeySpells = allowed;
+    }
+
+    public void SetCustomSpellsOnly(bool enabled) {
+        if (!IsServer) return;
+        CustomSpellsOnly.Value = enabled;
     }
 
     public void SelectMap(int mapIndex) {

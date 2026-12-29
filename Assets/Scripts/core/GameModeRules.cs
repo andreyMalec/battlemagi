@@ -8,6 +8,16 @@ public static class GameModeRules {
         return Ctx.Teams.CurrentMode.Value == TeamManager.TeamMode.ChargedShotOnly;
     }
 
+    /** Маги кастуют только заклинания из рун. Без этой настройки руны в матче не участвуют */
+    public static bool IsCustomSpellsOnly() {
+        return GameProgress.Instance != null && GameProgress.Instance.CustomSpellsOnly.Value && !IsChargedShotOnlyMode();
+    }
+
+    /** В обычном матче собранное заклинание все равно нельзя применить */
+    public static bool CanCraftInMatch() {
+        return GameProgress.Instance == null || GameProgress.IsTestMap || IsCustomSpellsOnly();
+    }
+
     public static bool IsChargedShotSpell(SpellDefinition spell) {
         return spell != null && spell.spellName == ChargedShotSpellName;
     }
