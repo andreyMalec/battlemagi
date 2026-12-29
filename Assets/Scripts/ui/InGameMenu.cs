@@ -61,6 +61,7 @@ public class InGameMenu : MonoBehaviour {
         buttonSettingsGraphic.onClick.AddListener(OnSettingsGraphicClick);
         buttonSettingsSound.onClick.AddListener(OnSettingsSoundClick);
         buttonSettingsGeneral.onClick.AddListener(OnSettingsGeneralClick);
+        stateRuneCraft.GetComponentInChildren<RuneCraftUiController>(true).CloseClicked += OnBackClick;
         _exiting = false;
     }
 
@@ -196,5 +197,6 @@ public class InGameMenu : MonoBehaviour {
         buttonSettingsGraphic.onClick.RemoveListener(OnSettingsGraphicClick);
         buttonSettingsSound.onClick.RemoveListener(OnSettingsSoundClick);
         buttonSettingsGeneral.onClick.RemoveListener(OnSettingsSoundClick);
+        stateRuneCraft.GetComponentInChildren<RuneCraftUiController>(true).CloseClicked -= OnBackClick;
     }
 }

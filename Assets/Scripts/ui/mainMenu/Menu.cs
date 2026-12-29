@@ -65,10 +65,18 @@ public class Menu : MonoBehaviour {
         _cameraElapsed = 0f;
     }
 
+    private void CloseRuneCraft() {
+        // Состояние меняется сразу, а экран гаснет в FixedUpdate: второй щелчок не должен увести из лобби
+        if (_state != State.RuneCraft) return;
+        _state = LoadoutOpen ? State.Lobby : State.Main;
+        _cameraElapsed = 0f;
+    }
+
     private void Awake() {
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         buttonRuneCraft.onClick.AddListener(OpenRuneCraft);
+        runeCraftState.GetComponentInChildren<RuneCraftUiController>(true).CloseClicked += CloseRuneCraft;
         buttonSettings.onClick.AddListener(() => {
             _state = State.Settings;
             _cameraElapsed = 0f;
@@ -88,8 +96,7 @@ public class Menu : MonoBehaviour {
 
         if (Input.GetKeyDown(KeyCode.Escape) && _state == State.RuneCraft &&
             !runeCraftState.GetComponentInChildren<RuneCraftUiController>().OnBackClicked()) {
-            _state = LoadoutOpen ? State.Lobby : State.Main;
-            _cameraElapsed = 0f;
+            CloseRuneCraft();
         }
 
         UpdateCamera();

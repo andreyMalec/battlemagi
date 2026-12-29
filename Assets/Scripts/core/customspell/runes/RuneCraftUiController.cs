@@ -10,6 +10,7 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
     [SerializeField] private RuneCraftEditor editor;
     [SerializeField] private RuneCraftSaves saves;
     [SerializeField] private RuneUiTheme theme;
+    [SerializeField] private Button closeButton;
 
     [Header("Board")]
     [SerializeField] private RuneCraftBoardView boardView;
@@ -35,6 +36,9 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
     [SerializeField] private RuneGlyphShapeEditorView glyphShapeEditor;
     [SerializeField] private Button saveGlyph;
     [SerializeField] private KeyCode shapeEditorKey = KeyCode.F2;
+
+    /** Экран просят закрыть мышкой. Закрывает его тот, кто открыл */
+    public event Action CloseClicked;
 
     /** Клавиши сейчас нужны экрану, закрывать его по ним нельзя */
     public bool InputFocused => paletteView.SearchFocused || saves.InputFocused || saves.OverlayOpen;
@@ -74,6 +78,9 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
         paletteView.GlyphDragStarted += HandlePaletteDragStarted;
         paletteView.GlyphDragEnded += HandlePaletteDragEnded;
         dragIcon.gameObject.SetActive(false);
+        // В сцене Test экран открыт сам по себе, закрывать его некому
+        closeButton.gameObject.SetActive(CloseClicked != null);
+        closeButton.onClick.AddListener(() => CloseClicked?.Invoke());
         saveGlyph.onClick.AddListener(SaveGlyphShape);
 
         boardView.BuildGrid(editor.Draft.board.radius);
