@@ -19,8 +19,10 @@ public class RuneCraftEditor : MonoBehaviour {
     private RuneBoardService _boardService;
     private RuneSpellAssembler _spellAssembler;
     private RuneSpellCompiler _spellCompiler;
-    private bool _selectionDragMoveActive;
-    private bool _selectionDragMoveSnapshotPushed;
+    // Выделенные руны там, где их держит игрок, если поставить их туда нельзя. На поле они остаются на прежнем месте
+    private readonly List<RunePlacedGlyph> _floating = new List<RunePlacedGlyph>();
+    // Поле до начала перетаскивания, null - ничего не тащат
+    private RuneBoardData _dragOrigin;
 
     public struct RuneGlyphPlacementInput {
         public string GlyphId;
@@ -31,6 +33,9 @@ public class RuneCraftEditor : MonoBehaviour {
     public RuneSpellDraft Draft => draft;
     public IReadOnlyList<RuneGlyphDefinition> GlyphCatalog => glyphCatalog.items;
     public IReadOnlyList<string> Selection => _selection;
+
+    /** Выделенные руны держат там, где поставить их нельзя */
+    public bool IsSelectionFloating => _floating.Count > 0;
 
     /** Растет при каждом изменении рун на поле */
     public int BoardVersion { get; private set; }
@@ -76,6 +81,7 @@ public class RuneCraftEditor : MonoBehaviour {
             return false;
 
         PushSnapshot(before);
+        _floating.Clear();
         _selection.Clear();
         _selection.Add(placementId);
         CommitBoard();
@@ -105,6 +111,7 @@ public class RuneCraftEditor : MonoBehaviour {
         }
 
         PushSnapshot(before);
+        _floating.Clear();
         _selection.Clear();
         for (var i = 0; i < placedIds.Count; i++) {
             _selection.Add(placedIds[i]);
@@ -114,42 +121,61 @@ public class RuneCraftEditor : MonoBehaviour {
         return true;
     }
 
-    public bool TryMoveSelection(HexCoord delta) {
-        if (_selection.Count == 0)
-            return false;
+    /** false - на новом месте руны поставить нельзя, причина как в RotateSelection */
+    public bool MoveSelection(HexCoord delta, out string blockingPlacementId) {
+        var moved = CopySelectedGlyphs();
+        RuneBoardService.MoveGroup(moved, delta);
+        return PlaceSelection(moved, out blockingPlacementId);
+    }
 
-        var before = draft.board.Clone();
-        if (!_boardService.TryMoveGroup(draft.board, _selection, delta))
-            return false;
-
-        PushSelectionSnapshot(before);
-        CommitBoard();
-        return true;
+    /**
+     * Поворачивает всегда, но при отказе руны на поле не встают, а остаются в руке.
+     * blockingPlacementId - руна, которая мешает, или пусто, если не хватает поля
+     */
+    public bool RotateSelection(int clockwiseSteps, HexCoord pivot, out string blockingPlacementId) {
+        var rotated = CopySelectedGlyphs();
+        RuneBoardService.RotateGroup(rotated, pivot, clockwiseSteps);
+        return PlaceSelection(rotated, out blockingPlacementId);
     }
 
     public void BeginSelectionDragMove() {
-        _selectionDragMoveActive = true;
-        _selectionDragMoveSnapshotPushed = false;
+        _dragOrigin = draft.board.Clone();
     }
 
+    /** Одно перетаскивание - один шаг отмены. Руны, которым не нашлось места, возвращаются туда, откуда их взяли */
     public void EndSelectionDragMove() {
-        _selectionDragMoveActive = false;
-        _selectionDragMoveSnapshotPushed = false;
+        if (_dragOrigin == null)
+            return;
+
+        var origin = _dragOrigin;
+        _dragOrigin = null;
+        if (IsSelectionFloating) {
+            _floating.Clear();
+            draft.board = origin;
+            CommitBoard();
+        } else if (draft.board.glyphs.Exists(it => !IsSamePlace(it, FindGlyph(origin, it.placementId)))) {
+            PushSnapshot(origin);
+        }
     }
 
-    /** При отказе blockingPlacementId - руна, которая мешает, или пусто, если не хватает поля */
-    public bool TryRotateSelection(int clockwiseSteps, HexCoord pivot, out string blockingPlacementId) {
-        blockingPlacementId = string.Empty;
-        if (_selection.Count == 0)
+    /** Возвращает руны, которые не удалось поставить, на прежнее место */
+    public bool DropFloating() {
+        if (!IsSelectionFloating)
             return false;
 
-        var before = draft.board.Clone();
-        if (!_boardService.TryRotateGroup(draft.board, _selection, pivot, clockwiseSteps, out blockingPlacementId))
-            return false;
-
-        PushSelectionSnapshot(before);
-        CommitBoard();
+        _floating.Clear();
         return true;
+    }
+
+    /** Руны так, как их видит игрок: те, что в руке, последними и там, где их держат */
+    public List<RunePlacedGlyph> GetVisibleGlyphs() {
+        var glyphs = draft.board.glyphs.FindAll(it => !IsFloating(it.placementId));
+        glyphs.AddRange(_floating);
+        return glyphs;
+    }
+
+    public bool IsFloating(string placementId) {
+        return _floating.Exists(it => it.placementId == placementId);
     }
 
     public bool DeleteSelection() {
@@ -166,13 +192,16 @@ public class RuneCraftEditor : MonoBehaviour {
             return false;
 
         // Если руну донесли до палитры, отмена сразу вернет ее туда, откуда взяли
-        PushSelectionSnapshot(before);
+        PushSnapshot(_dragOrigin ?? before);
+        _dragOrigin = null;
+        _floating.Clear();
         _selection.Clear();
         CommitBoard();
         return true;
     }
 
     public void SetSelection(IReadOnlyList<string> placementIds) {
+        _floating.Clear();
         _selection.Clear();
         for (var i = 0; i < placementIds.Count; i++) {
             _selection.Add(placementIds[i]);
@@ -180,6 +209,10 @@ public class RuneCraftEditor : MonoBehaviour {
     }
 
     public bool Undo() {
+        // Руны в руке на поле еще не попали, отменяется только их поворот
+        if (_dragOrigin == null && DropFloating())
+            return true;
+
         if (_undo.Count == 0)
             return false;
 
@@ -198,6 +231,7 @@ public class RuneCraftEditor : MonoBehaviour {
 
         EndSelectionDragMove();
 
+        _floating.Clear();
         _undo.Push(draft.board.Clone());
         draft.board = _redo.Pop();
         _selection.Clear();
@@ -219,7 +253,8 @@ public class RuneCraftEditor : MonoBehaviour {
         ValidateAndSanitizeBoard(draft.board);
         _undo.Clear();
         _redo.Clear();
-        EndSelectionDragMove();
+        _dragOrigin = null;
+        _floating.Clear();
         _selection.Clear();
         CommitBoard();
     }
@@ -257,13 +292,45 @@ public class RuneCraftEditor : MonoBehaviour {
         _redo.Clear();
     }
 
-    /** Одно перетаскивание - один шаг отмены */
-    private void PushSelectionSnapshot(RuneBoardData before) {
-        if (_selectionDragMoveActive && _selectionDragMoveSnapshotPushed)
-            return;
+    private List<RunePlacedGlyph> CopySelectedGlyphs() {
+        var source = IsSelectionFloating ? _floating : draft.board.glyphs.FindAll(it => _selection.Contains(it.placementId));
+        return source.ConvertAll(it => new RunePlacedGlyph {
+            placementId = it.placementId,
+            glyphId = it.glyphId,
+            anchor = it.anchor,
+            rotation = it.rotation,
+        });
+    }
 
-        PushSnapshot(before);
-        _selectionDragMoveSnapshotPushed = _selectionDragMoveActive;
+    private bool PlaceSelection(List<RunePlacedGlyph> moved, out string blockingPlacementId) {
+        _floating.Clear();
+        if (!_boardService.CanPlaceGroup(draft.board, moved, out blockingPlacementId)) {
+            _floating.AddRange(moved);
+            return false;
+        }
+
+        // Руны могли вернуться ровно туда, где стояли
+        if (moved.TrueForAll(it => IsSamePlace(it, FindGlyph(draft.board, it.placementId))))
+            return true;
+
+        if (_dragOrigin == null)
+            PushSnapshot(draft.board.Clone());
+        for (var i = 0; i < moved.Count; i++) {
+            var placed = FindGlyph(draft.board, moved[i].placementId);
+            placed.anchor = moved[i].anchor;
+            placed.rotation = moved[i].rotation;
+        }
+
+        CommitBoard();
+        return true;
+    }
+
+    private static RunePlacedGlyph FindGlyph(RuneBoardData board, string placementId) {
+        return board.glyphs.Find(it => it.placementId == placementId);
+    }
+
+    private static bool IsSamePlace(RunePlacedGlyph a, RunePlacedGlyph b) {
+        return a.anchor.Equals(b.anchor) && a.rotation == b.rotation;
     }
 
     private void CommitBoard() {

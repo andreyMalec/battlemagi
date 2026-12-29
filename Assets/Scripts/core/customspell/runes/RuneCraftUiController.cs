@@ -83,7 +83,7 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
         closeButton.onClick.AddListener(() => CloseClicked?.Invoke());
         saveGlyph.onClick.AddListener(SaveGlyphShape);
 
-        boardView.BuildGrid(editor.Draft.board.radius);
+        boardView.BuildGrid(editor.Draft.board.radius, (RectTransform)infoCard.transform);
         boardView.CellClicked += HandleBoardCellClick;
         boardView.CellDragStarted += HandleBoardDragStart;
         boardView.CellDragged += HandleBoardDrag;
@@ -109,8 +109,11 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
         paletteView.SetSelectedGlyph(string.Empty);
         // Выключенные клетки уже не сообщат, что руну отпустили
         editor.EndSelectionDragMove();
+        editor.DropFloating();
         _dragActive = false;
         _state.removingSelected = false;
+        // Когда экран откроют снова, поле перерисуется
+        _validatedBoardVersion = -1;
     }
 
     public void OnLanguageChanged(Language language) {
@@ -162,6 +165,10 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
     }
 
     private void Update() {
+        // Щелчок по кнопкам вокруг поля: сохранять и крафтить надо то, что видно, поэтому руна встает на место
+        if (!_dragActive && Input.GetMouseButtonDown(0) && !boardView.TryGetCell(Input.mousePosition, out _))
+            DropFloating();
+
         UpdateGhost();
         UpdateDragIcon();
         UpdateInfoCard();
@@ -190,6 +197,9 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
         if (Input.GetKeyDown(KeyCode.Delete)) {
             DeleteSelection();
         }
+
+        if (_dragActive)
+            return;
 
         if (control && Input.GetKeyDown(KeyCode.Z)) {
             if (IsShiftHeld())
@@ -241,7 +251,17 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
             return true;
         }
 
-        return false;
+        return !_dragActive && DropFloating();
+    }
+
+    /** Возвращает на место руны, которые повернули так, что поставить их нельзя */
+    private bool DropFloating() {
+        if (!editor.DropFloating())
+            return false;
+
+        RefreshBoard();
+        SetStatus(string.Empty);
+        return true;
     }
 
     public void Undo() {
@@ -285,17 +305,19 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
     }
 
     private void RotateSelection(int steps, HexCoord pivot) {
-        if (editor.TryRotateSelection(steps, pivot, out var blockingPlacementId)) {
-            RefreshBoard();
-            SetStatus(string.Empty);
-            return;
-        }
+        var placed = editor.RotateSelection(steps, pivot, out var blockingPlacementId);
+        ShowPlacement(placed, blockingPlacementId);
+    }
 
-        // Мешающая руна подсвечена до следующего действия
+    /** Мешающая руна подсвечена до следующего действия */
+    private void ShowPlacement(bool placed, string blockingPlacementId) {
         RefreshBoard(blockingPlacementId);
-        SetStatus(string.IsNullOrEmpty(blockingPlacementId)
-            ? R.Rune("status.rotateEdge")
-            : R.Rune("status.rotateBlocked", GetPlacedGlyphName(blockingPlacementId)));
+        if (placed)
+            SetStatus(string.Empty);
+        else
+            SetStatus(string.IsNullOrEmpty(blockingPlacementId)
+                ? R.Rune("status.edgeBlocks")
+                : R.Rune("status.runeBlocks", GetPlacedGlyphName(blockingPlacementId)));
     }
 
     private void HandleDraftChanged() {
@@ -505,13 +527,11 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
             return;
 
         var stepDelta = new HexCoord(cell.q - _dragCurrentCell.q, cell.r - _dragCurrentCell.r);
-        if (!editor.TryMoveSelection(stepDelta))
-            return;
-
         _dragCurrentCell = cell;
         _heldCell = cell;
         RememberPointerCell(cell);
-        RefreshBoard();
+        var placed = editor.MoveSelection(stepDelta, out var blockingPlacementId);
+        ShowPlacement(placed, blockingPlacementId);
     }
 
     private void HandleBoardDragEnd(HexCoord cell, PointerEventData eventData) {
@@ -543,7 +563,9 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
     }
 
     private void RefreshBoard(string blockingPlacementId = null) {
-        _state.placed = editor.Draft.board.glyphs;
+        _state.placed = editor.GetVisibleGlyphs();
+        _state.floating.Clear();
+        _state.floating.UnionWith(_state.placed.Map(it => it.placementId).Where(editor.IsFloating));
         _state.occupied.Clear();
         for (var i = 0; i < _state.placed.Count; i++) {
             var placed = _state.placed[i];
@@ -562,7 +584,10 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
         costText.text = hasCost ? $"{cost.totalCost:0.##}" : "-";
 
         _state.joined.Clear();
-        _state.joined.UnionWith(editor.Draft.board.links.Map(it => it.fromPlacementId));
+        // Связи посчитаны для рун на поле, а те, что в руке, уже отошли от соседей
+        _state.joined.UnionWith(editor.Draft.board.links
+            .Where(it => !editor.IsFloating(it.fromPlacementId) && !editor.IsFloating(it.toPlacementId))
+            .Map(it => it.fromPlacementId));
         _state.unlinked.Clear();
         // Пока заклинание не собирается, неизвестно, какие руны в него вошли бы
         if (hasCost) {
@@ -622,7 +647,7 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
             return cursorCell;
         if (IsSelectedCell(_heldCell))
             return _heldCell;
-        return editor.Draft.board.glyphs.Find(it => it.placementId == editor.Selection[0]).anchor;
+        return editor.GetVisibleGlyphs().Find(it => it.placementId == editor.Selection[0]).anchor;
     }
 
     private bool IsSelectedCell(HexCoord cell) {
@@ -639,7 +664,7 @@ public class RuneCraftUiController : MonoBehaviour, LanguageAware {
         }
 
         _clipboard.Clear();
-        foreach (var glyph in editor.Draft.board.glyphs) {
+        foreach (var glyph in editor.GetVisibleGlyphs()) {
             if (!editor.Selection.Contains(glyph.placementId))
                 continue;
             _clipboard.Add(new ClipboardGlyph {

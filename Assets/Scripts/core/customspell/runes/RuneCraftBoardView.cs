@@ -11,6 +11,8 @@ public class RuneBoardRenderState {
     public HashSet<string> selected = new HashSet<string>();
     /** Выделенные руны держат над палитрой, отпустят - и они исчезнут */
     public bool removingSelected;
+    /** Руны, которые держат там, где поставить их нельзя */
+    public HashSet<string> floating = new HashSet<string>();
     /** Руны, выход которых ведет в соседнюю */
     public HashSet<string> joined = new HashSet<string>();
     /** Руны, которые не попадут в заклинание */
@@ -35,15 +37,26 @@ public class RuneCraftBoardView : MonoBehaviour {
 
     private readonly Dictionary<HexCoord, RuneHexCellButton> _cells = new Dictionary<HexCoord, RuneHexCellButton>();
     private Canvas _canvas;
+    private int _radius;
+    private RectTransform _bottomPanel;
+    /** Место под клетки относительно середины поля */
+    private Rect _area;
+    private RuneBoardRenderState _renderedState;
+    private RuneGhost _renderedGhost;
 
     public event Action<HexCoord, PointerEventData> CellClicked;
     public event Action<HexCoord, PointerEventData> CellDragStarted;
     public event Action<HexCoord, PointerEventData> CellDragged;
     public event Action<HexCoord, PointerEventData> CellDragEnded;
 
-    public void BuildGrid(int radius) {
+    /** Поле радиуса radius, а вокруг него бледные клетки до краев родителя и до панели снизу, у которой тот же родитель */
+    public void BuildGrid(int radius, RectTransform bottomPanel) {
+        _radius = radius;
+        _bottomPanel = bottomPanel;
+        _area = GetArea();
         ClearGrid();
-        // Клетки, контуры и значки лежат тремя слоями: иначе соседняя клетка закрывает контур и стрелку на стыке
+        // Клетки, контуры и значки лежат слоями: иначе соседняя клетка закрывает контур и стрелку на стыке
+        var outerCells = CreateLayer("Outer Cells");
         var cells = CreateLayer("Cells");
         var contours = CreateLayer("Contours");
         var marks = CreateLayer("Marks");
@@ -51,26 +64,69 @@ public class RuneCraftBoardView : MonoBehaviour {
             var minR = Math.Max(-radius, -q - radius);
             var maxR = Math.Min(radius, -q + radius);
             for (var r = minR; r <= maxR; r++) {
+                AddCell(new HexCoord(q, r), cells, contours, marks);
+            }
+        }
+
+        var cellExtents = new Vector2(Mathf.Sqrt(3f) * 0.5f, 1f) * cellSize;
+        var min = (_area.min - cellExtents) / cellSize;
+        var max = (_area.max + cellExtents) / cellSize;
+        for (var r = Mathf.CeilToInt(min.y / 1.5f); r <= Mathf.FloorToInt(max.y / 1.5f); r++) {
+            var minQ = Mathf.CeilToInt(min.x / Mathf.Sqrt(3f) - r * 0.5f);
+            var maxQ = Mathf.FloorToInt(max.x / Mathf.Sqrt(3f) - r * 0.5f);
+            for (var q = minQ; q <= maxQ; q++) {
                 var coord = new HexCoord(q, r);
-                var cell = Instantiate(cellPrefab, cells);
-                cell.Setup(coord, HandleCellClick, null, HandleCellDragStart, HandleCellDrag, HandleCellDragEnd);
-                cell.SetRadius(cellSize);
-                ((RectTransform)cell.transform).anchoredPosition = RuneGlyphRenderUtils.ToPlane(coord) * cellSize;
-                cell.DetachLayers(contours, marks);
-                cell.SetColor(theme.emptyCell);
-                _cells[coord] = cell;
+                if (!_cells.ContainsKey(coord))
+                    AddCell(coord, outerCells, contours, marks, theme.outerCellOpacity);
             }
         }
     }
 
-    /** Клетка под точкой экрана. false, если точка мимо поля */
+    private void Update() {
+        // При смене разрешения вокруг поля становится больше или меньше места.
+        // С зажатой кнопкой ждем: клетка, за которую тащат руну, должна дожить до конца перетаскивания
+        if (_bottomPanel == null || Input.GetMouseButton(0) || GetArea() == _area)
+            return;
+
+        BuildGrid(_radius, _bottomPanel);
+        if (_renderedState != null)
+            Render(_renderedState, _renderedGhost);
+    }
+
+    private Rect GetArea() {
+        var area = ((RectTransform)cellsRoot.parent).rect;
+        area.yMin = _bottomPanel.localPosition.y + _bottomPanel.rect.yMax;
+        area.position -= (Vector2)cellsRoot.localPosition + cellsRoot.rect.center;
+        return area;
+    }
+
+    private void AddCell(
+        HexCoord coord,
+        RectTransform cells,
+        RectTransform contours,
+        RectTransform marks,
+        float opacity = 1f
+    ) {
+        var cell = Instantiate(cellPrefab, cells);
+        cell.Setup(coord, HandleCellClick, null, HandleCellDragStart, HandleCellDrag, HandleCellDragEnd);
+        cell.SetRadius(cellSize);
+        ((RectTransform)cell.transform).anchoredPosition = RuneGlyphRenderUtils.ToPlane(coord) * cellSize;
+        cell.DetachLayers(contours, marks);
+        cell.Fade(theme.card, opacity);
+        cell.SetColor(theme.emptyCell);
+        _cells[coord] = cell;
+    }
+
+    /** Клетка под точкой экрана, в том числе бледная за пределами поля. false, если точка мимо клеток */
     public bool TryGetCell(Vector2 screenPoint, out HexCoord coord) {
         coord = new HexCoord(0, 0);
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(cellsRoot, screenPoint, GetEventCamera(), out var point))
             return false;
 
-        coord = RuneGlyphRenderUtils.FromPlane((point - cellsRoot.rect.center) / cellSize);
-        return _cells.ContainsKey(coord);
+        point -= cellsRoot.rect.center;
+        coord = RuneGlyphRenderUtils.FromPlane(point / cellSize);
+        // Крайние клетки заходят под соседние панели
+        return _area.Contains(point) && _cells.ContainsKey(coord);
     }
 
     public void MoveToScreenPoint(RectTransform target, Vector2 screenPoint) {
@@ -79,6 +135,8 @@ public class RuneCraftBoardView : MonoBehaviour {
     }
 
     public void Render(RuneBoardRenderState state, RuneGhost ghost) {
+        _renderedState = state;
+        _renderedGhost = ghost;
         foreach (var pair in _cells) {
             var cell = pair.Value;
             cell.SetIcon(null, string.Empty, Color.white);
@@ -90,8 +148,13 @@ public class RuneCraftBoardView : MonoBehaviour {
         }
 
         for (var i = 0; i < state.placed.Count; i++) {
-            if (state.glyphById.TryGetValue(state.placed[i].glyphId, out var glyph))
-                RenderGlyph(state, state.placed[i], glyph);
+            var placed = state.placed[i];
+            if (!state.glyphById.TryGetValue(placed.glyphId, out var glyph))
+                continue;
+            if (state.floating.Contains(placed.placementId))
+                RenderGhost(new RuneGhost { glyph = glyph, anchor = placed.anchor, rotation = placed.rotation });
+            else
+                RenderGlyph(state, placed, glyph);
         }
 
         if (ghost != null)
@@ -144,7 +207,7 @@ public class RuneCraftBoardView : MonoBehaviour {
         var border = ghost.canPlace ? theme.selected : theme.error;
         var fill = Color.Lerp(theme.emptyCell, ghost.canPlace ? theme.GetColor(ghost.glyph) : theme.error, theme.ghostOpacity);
         for (var i = 0; i < cells.Count; i++) {
-            // Часть силуэта может торчать за краем поля
+            // Часть силуэта может уйти под соседние панели
             if (!_cells.TryGetValue(cells[i], out var cell))
                 continue;
             cell.SetColor(fill);
