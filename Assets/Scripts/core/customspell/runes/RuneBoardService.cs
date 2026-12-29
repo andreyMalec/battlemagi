@@ -80,60 +80,39 @@ public class RuneBoardService {
         return true;
     }
 
-    public bool TryMoveGroup(RuneBoardData board, IReadOnlyList<string> placementIds, HexCoord delta) {
-        var moved = new List<(RunePlacedGlyph glyph, HexCoord original)>();
-        for (var i = 0; i < placementIds.Count; i++) {
-            var glyph = GetPlacedGlyph(board, placementIds[i]);
-            if (glyph == null)
-                continue;
-            moved.Add((glyph, glyph.anchor));
-            glyph.anchor = glyph.anchor + delta;
+    public static void MoveGroup(IReadOnlyList<RunePlacedGlyph> glyphs, HexCoord delta) {
+        for (var i = 0; i < glyphs.Count; i++) {
+            glyphs[i].anchor = glyphs[i].anchor + delta;
         }
-
-        for (var i = 0; i < moved.Count; i++) {
-            if (!CanPlace(board, moved[i].glyph, moved[i].glyph.placementId)) {
-                for (var j = 0; j < moved.Count; j++) {
-                    moved[j].glyph.anchor = moved[j].original;
-                }
-
-                return false;
-            }
-        }
-
-        return true;
     }
 
-    /** При отказе blockingPlacementId - руна, которая мешает, или пустая строка, если не хватает поля */
-    public bool TryRotateGroup(
-        RuneBoardData board,
-        IReadOnlyList<string> placementIds,
-        HexCoord pivot,
-        int clockwiseSteps,
-        out string blockingPlacementId
-    ) {
-        blockingPlacementId = string.Empty;
-        var rotated = new List<(RunePlacedGlyph glyph, HexCoord originalAnchor, int originalRotation)>();
-        for (var i = 0; i < placementIds.Count; i++) {
-            var glyph = GetPlacedGlyph(board, placementIds[i]);
-            if (glyph == null)
-                continue;
-
-            rotated.Add((glyph, glyph.anchor, glyph.rotation));
+    public static void RotateGroup(IReadOnlyList<RunePlacedGlyph> glyphs, HexCoord pivot, int clockwiseSteps) {
+        for (var i = 0; i < glyphs.Count; i++) {
+            var glyph = glyphs[i];
             var relative = new HexCoord(glyph.anchor.q - pivot.q, glyph.anchor.r - pivot.r);
-            var rotatedRelative = HexCoord.Rotate(relative, clockwiseSteps);
-            glyph.anchor = pivot + rotatedRelative;
+            glyph.anchor = pivot + HexCoord.Rotate(relative, clockwiseSteps);
             glyph.rotation = NormalizeRotation(glyph.rotation + clockwiseSteps);
         }
+    }
 
-        for (var i = 0; i < rotated.Count; i++) {
-            if (!CanPlace(board, rotated[i].glyph, rotated[i].glyph.placementId, out blockingPlacementId)) {
-                for (var j = 0; j < rotated.Count; j++) {
-                    rotated[j].glyph.anchor = rotated[j].originalAnchor;
-                    rotated[j].glyph.rotation = rotated[j].originalRotation;
-                }
+    /**
+     * Встанут ли сдвинутые руны на поле. Их прежние места считаются свободными.
+     * При отказе blockingPlacementId - руна, которая мешает, или пустая строка, если не хватает поля
+     */
+    public bool CanPlaceGroup(RuneBoardData board, IReadOnlyList<RunePlacedGlyph> moved, out string blockingPlacementId) {
+        blockingPlacementId = string.Empty;
+        var movedIds = new HashSet<string>();
+        for (var i = 0; i < moved.Count; i++) {
+            movedIds.Add(moved[i].placementId);
+        }
 
+        var others = new RuneBoardData {
+            radius = board.radius,
+            glyphs = board.glyphs.FindAll(it => !movedIds.Contains(it.placementId)),
+        };
+        for (var i = 0; i < moved.Count; i++) {
+            if (!CanPlace(others, moved[i], null, out blockingPlacementId))
                 return false;
-            }
         }
 
         return true;
